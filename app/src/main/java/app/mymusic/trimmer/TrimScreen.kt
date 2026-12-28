@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -21,11 +22,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -41,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusic.R
@@ -168,10 +172,17 @@ internal fun nearestIsStart(touch: Float, start: Float, end: Float): Boolean =
 @Composable
 private fun TimeRow(label: Int, ms: Long, onChange: (Long) -> Unit) {
     val name = stringResource(label)
+    var typing by remember { mutableStateOf(false) }
+    if (typing) TimeDialog(name, ms, onDismiss = { typing = false }) {
+        onChange(it)
+        typing = false
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         listOf(-1000L to "−1 s", -100L to "−0.1").forEach { (step, text) -> Step(name, text) { onChange(ms + step) } }
-        Text(time(ms), style = MaterialTheme.typography.titleMedium)
+        TextButton({ typing = true }, Modifier.semantics { contentDescription = "$name ${time(ms)}" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Text(time(ms), style = MaterialTheme.typography.titleMedium, textDecoration = TextDecoration.Underline)
+        }
         listOf(100L to "+0.1", 1000L to "+1 s").forEach { (step, text) -> Step(name, text) { onChange(ms + step) } }
     }
 }
@@ -183,5 +194,34 @@ private fun Step(name: String, text: String, onClick: () -> Unit) =
         Modifier.semantics { contentDescription = "$name $text" },
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) { Text(text, maxLines = 1) }
+
+@Composable
+private fun TimeDialog(name: String, ms: Long, onDismiss: () -> Unit, onDone: (Long) -> Unit) {
+    var text by remember { mutableStateOf(time(ms)) }
+    val typed = parseTime(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = {
+            OutlinedTextField(
+                text,
+                { text = it },
+                label = { Text(stringResource(R.string.trim_type_time)) },
+                isError = typed == null,
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton({ typed?.let(onDone) }, enabled = typed != null) { Text(stringResource(R.string.trim_set)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Reads "1:05", "1:05.5" or "65" seconds. Null if it isn't a time. */
+internal fun parseTime(text: String): Long? {
+    val match = Regex("""(?:(\d{1,3}):([0-5]?\d)|(\d{1,5}))(?:[.,](\d{1,3}))?""").matchEntire(text.trim()) ?: return null
+    val (minutes, seconds, onlySeconds, part) = match.destructured
+    val whole = if (onlySeconds.isNotEmpty()) onlySeconds.toLong() else minutes.toLong() * 60 + seconds.toLong()
+    return whole * 1000 + part.padEnd(3, '0').toLong()
+}
 
 internal fun time(ms: Long): String = String.format(Locale.ROOT, "%d:%02d.%d", ms / 60_000, ms / 1000 % 60, ms / 100 % 10)

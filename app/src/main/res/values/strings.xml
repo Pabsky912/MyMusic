@@ -48,9 +48,11 @@
     <string name="trim_wave">Sound wave. Use the start and end buttons below to change the length.</string>
     <string name="trim_start">Start</string>
     <string name="trim_end">End</string>
+    <string name="trim_type_time">Minutes:seconds</string>
+    <string name="trim_set">Set</string>
     <string name="trim_length">New length: %1$s</string>
     <string name="trim_hear_end">Hear the end</string>
-    <string name="trim_hint">Drag the handles on the wave. The shorter song is saved as a copy, so your original stays as it is.</string>
+    <string name="trim_hint">Drag the handles on the wave, or tap a time to type it. The shorter song is saved as a copy, so your original stays as it is.</string>
     <string name="trim_failed">That didn’t work with this song. Your original is unchanged.</string>
     <string name="trim_needs_android_10">Saving a shorter copy needs Android 10 or newer.</string>
     <string name="trim_saved">Saved “%1$s”</string>
