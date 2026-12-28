@@ -14,7 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class MyMusicApp : Application() {
+/** What Harmony calls itself to websites. Android's own text would give away the phone's model. */
+const val USER_AGENT = "Harmony"
+
+class HarmonyApp : Application() {
     val converter by lazy { Converter(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val clouds by lazy { Clouds(this) }

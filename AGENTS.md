@@ -2,12 +2,15 @@
 
 Harmony is a private Android music app for one person's own use. It turns YouTube songs and playlists into audio
 files on the phone, looks up Spotify playlists on YouTube, streams albums from OneDrive and Google Drive, and plays, organises, trims and shares the results.
-It was first called MyMusic, so the repository, the package `app.mymusic` and some class names still say that.
+It was first called MyMusic. The package `app.mymusic` and saved ids such as `mymusic:home` must keep that name: changing them
+would make a new version a separate app, or lose what the owner has saved.
 
 ## Rules the owner cares about
 
 - **No data collection.** No accounts, ads, analytics, crash reporting or server of our own. Ask before adding any new
   website the app contacts, and list it in the README and in `privacy_note` in `strings.xml`.
+- **Requests are called Harmony.** The app's own requests send `USER_AGENT`, never the phone's model. yt-dlp sends its own,
+  because YouTube needs a browser's.
 - **Few permissions.** No storage permission: use Android's own pickers and MediaStore.
 - **Never change or delete the owner's music without being asked.** Deleting always asks first, says what else uses the songs,
   and never touches a cloud drive. Trimming saves a copy. Folder names, covers and
@@ -24,7 +27,7 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 
 | Place | What it does |
 | --- | --- |
-| `MyMusicApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder`, `clouds` |
+| `HarmonyApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder`, `clouds` |
 | `MainActivity.kt`, `AppScreen.kt` | Receives shared links; the Library, Songs and Convert tabs, mini player, full player |
 | `converter/Converter.kt` | Runs yt-dlp and ffmpeg: one song, a playlist's contents, or searches |
 | `converter/EngineUpdater.kt` | Updates yt-dlp from its GitHub releases, checking the SHA-256 |

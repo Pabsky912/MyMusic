@@ -68,6 +68,8 @@ controls. Saved songs are in the phone's Files app under Internal storage › Mu
 - Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
 - If you sign in to a cloud drive, Harmony may only read files. Microsoft's sign-in is kept encrypted on the phone;
   Google's stays with Android's own Google services. Harmony never sees your passwords.
+- Harmony's own requests say "Harmony" and leave out your phone's model. The converter's requests to YouTube look like a
+  browser's, because YouTube needs that.
 - Songs are converted on the phone. There is no Harmony server.
 - Links are rebuilt from the video id, which removes tracking codes.
 - The clipboard is read only when you tap Paste.

@@ -1,5 +1,6 @@
 package app.mymusic.cloud
 
+import app.mymusic.USER_AGENT
 import app.mymusic.library.MusicLibrary
 import com.fasterxml.jackson.core.JacksonException
 import com.fasterxml.jackson.databind.JsonNode
@@ -71,6 +72,7 @@ object RealHttp : Http {
         return (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 20_000
+            setRequestProperty("User-Agent", USER_AGENT)
         }
     }
 }

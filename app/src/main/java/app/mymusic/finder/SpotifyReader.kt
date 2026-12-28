@@ -1,5 +1,6 @@
 package app.mymusic.finder
 
+import app.mymusic.USER_AGENT
 import app.mymusic.converter.ConversionException
 import app.mymusic.converter.Problem
 import com.fasterxml.jackson.core.JacksonException
@@ -63,7 +64,7 @@ class SpotifyReader(private val fetch: (String) -> String = ::download) {
             try {
                 connection.connectTimeout = 20_000
                 connection.readTimeout = 20_000
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                connection.setRequestProperty("User-Agent", USER_AGENT)
                 if (connection.responseCode != 200) throw IOException("Spotify answered ${connection.responseCode}")
                 val bytes = connection.inputStream.use { input ->
                     val out = java.io.ByteArrayOutputStream()

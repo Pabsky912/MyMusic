@@ -1,5 +1,6 @@
 package app.mymusic.converter
 
+import app.mymusic.USER_AGENT
 import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
@@ -56,6 +57,7 @@ class EngineUpdater(context: Context) {
         val connection = URL("$RELEASE/$asset").openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 20_000
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         try {
             if (connection.responseCode != 200) throw IOException("GitHub answered ${connection.responseCode}")
             return connection.inputStream.use(read)

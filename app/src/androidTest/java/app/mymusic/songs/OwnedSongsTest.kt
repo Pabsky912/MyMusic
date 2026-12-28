@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.converter.Playlist
 import app.mymusic.library.Folder
 import app.mymusic.library.MusicLibrary
@@ -26,7 +26,7 @@ import java.io.File
 @SdkSuppress(minSdkVersion = 29)
 class OwnedSongsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val app = context.applicationContext as MyMusicApp
+    private val app = context.applicationContext as HarmonyApp
     private val library = app.library
     private val deletion = SongDeletion(context, library)
     private val created = mutableListOf<Song>()

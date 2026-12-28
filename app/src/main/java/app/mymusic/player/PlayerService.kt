@@ -15,7 +15,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.mymusic.MainActivity
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.cloud.CloudDataSource
 import app.mymusic.cloud.CloudException
 import app.mymusic.cloud.CloudProblem
@@ -32,7 +32,7 @@ class PlayerService : MediaSessionService() {
         super.onCreate()
         val music = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(CloudDataSource.Factory(this, (application as MyMusicApp).clouds)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(CloudDataSource.Factory(this, (application as HarmonyApp).clouds)))
             // Pauses for calls and other apps, and when headphones are unplugged.
             .setAudioAttributes(music, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)

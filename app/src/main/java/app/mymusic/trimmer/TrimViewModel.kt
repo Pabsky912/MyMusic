@@ -12,7 +12,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.R
 import app.mymusic.library.Folder
 import app.mymusic.library.MusicLibrary
@@ -42,7 +42,7 @@ data class TrimState(
 
 /** Changing the length of one song. */
 class TrimViewModel(app: Application) : AndroidViewModel(app) {
-    private val trimmer = Trimmer(app, (app as MyMusicApp).converter)
+    private val trimmer = Trimmer(app, (app as HarmonyApp).converter)
     private val _state = MutableStateFlow<TrimState?>(null)
 
     /** Null when no song is being trimmed. */
@@ -133,7 +133,7 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
                     val into = savedFolderOf(state.song, state.folder)
                     val saved = SavedSongs(app).saveIn(into, named, mimeTypeOf(named.extension))
                     val own = OwnLibraries.isOwn(state.folder.id)
-                    if (own) (app as MyMusicApp).library.own.add(state.folder.id, listOf(saved))
+                    if (own) (app as HarmonyApp).library.own.add(state.folder.id, listOf(saved))
                     saved.title to if (own) state.folder.name else into.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }
                 }
             }

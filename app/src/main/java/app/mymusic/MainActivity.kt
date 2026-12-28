@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
-        setContent { MyMusicTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns) } }
+        setContent { HarmonyTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MyMusicTheme(content: @Composable () -> Unit) {
+private fun HarmonyTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val colors = when {

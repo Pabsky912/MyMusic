@@ -7,7 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.library.Folder
 import app.mymusic.library.FolderContents
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +39,7 @@ data class CloudState(
 
 /** Signing in to a cloud drive and picking a folder from it. */
 class CloudViewModel(private val app: Application) : AndroidViewModel(app) {
-    private val clouds = (app as MyMusicApp).clouds
+    private val clouds = (app as HarmonyApp).clouds
     val identity by lazy { AppIdentity(app) }
     val appId get() = clouds.microsoft.appId
 
@@ -118,7 +118,7 @@ class CloudViewModel(private val app: Application) : AndroidViewModel(app) {
         val cloud = _state.value?.cloud ?: return
         job?.cancel()
         clouds.signOut(cloud)
-        getApplication<MyMusicApp>().songs.forget(cloud)
+        getApplication<HarmonyApp>().songs.forget(cloud)
         _state.value = CloudState(cloud)
     }
 

@@ -3,7 +3,7 @@ package app.mymusic.songs
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.cloud.Cloud
 import app.mymusic.finder.SongMatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +30,7 @@ enum class SongFilter {
 class SongList(val songs: List<TrackedSong>, val counts: Map<SongFilter, Int>)
 
 class SongsViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as MyMusicApp
+    private val app = application as HarmonyApp
     val index = app.songs
     private val _filter = MutableStateFlow(SongFilter.ALL)
     val filter = _filter.asStateFlow()

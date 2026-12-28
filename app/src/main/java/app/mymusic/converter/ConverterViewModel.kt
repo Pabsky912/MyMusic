@@ -7,7 +7,7 @@ import android.provider.OpenableColumns
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.finder.SpotifyLink
 import app.mymusic.library.Song
 import app.mymusic.songs.Copy
@@ -42,7 +42,7 @@ data class ConverterState(
 }
 
 class ConverterViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as MyMusicApp
+    private val app = application as HarmonyApp
     private val converter = app.converter
     private val _state = MutableStateFlow(ConverterState(song = converter.pendingSong()))
     val state = _state.asStateFlow()

@@ -6,7 +6,7 @@ import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.cloud.CloudException
 import app.mymusic.cloud.CloudProblem
 import app.mymusic.cloud.CloudSource
@@ -66,7 +66,7 @@ data class Deleting(
 }
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as MyMusicApp
+    private val app = application as HarmonyApp
     private val library = app.library
     private val clouds = app.clouds
     private val downloads = app.playlists

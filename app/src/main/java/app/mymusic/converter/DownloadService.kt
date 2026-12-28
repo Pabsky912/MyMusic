@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.mymusic.MainActivity
-import app.mymusic.MyMusicApp
+import app.mymusic.HarmonyApp
 import app.mymusic.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 /** Keeps a playlist downloading with the screen off, and shows how far it has got. */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val downloader by lazy { (application as MyMusicApp).playlists }
+    private val downloader by lazy { (application as HarmonyApp).playlists }
     private var watching: Job? = null
     private lateinit var wakeLock: PowerManager.WakeLock
 
