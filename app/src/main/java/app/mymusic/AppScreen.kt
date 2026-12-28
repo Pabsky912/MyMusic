@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -107,9 +108,9 @@ fun AppScreen(
                     )
                 }
                 if (playing.songId != null) {
-                    MiniPlayer(playing, onOpen = { nowPlayingOpen = true }, onShuffle = player::toggleShuffle, onPlayPause = player::playPause, onNext = player::next)
+                    MiniPlayer(playing, player, playing.songId in favourites, library::toggleFavourite, onOpen = { nowPlayingOpen = true })
                 }
-                NavigationBar {
+                NavigationBar(containerColor = Color.White) {
                     Tab.entries.forEach {
                         NavigationBarItem(
                             selected = tab == it,
@@ -124,8 +125,8 @@ fun AppScreen(
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, addToQueue, onDeleted = player::forget, modifier)
-            Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing, player, addToQueue, modifier)
+            Tab.SONGS -> SongsScreen(songs, library, cloud, playing, player, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, modifier)
         }
     }

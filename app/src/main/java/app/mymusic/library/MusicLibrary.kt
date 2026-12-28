@@ -8,6 +8,8 @@ import android.provider.DocumentsContract.Document
 import app.mymusic.R
 import app.mymusic.cloud.CloudException
 import app.mymusic.cloud.Clouds
+import app.mymusic.songs.Artists
+import app.mymusic.songs.Copy
 import app.mymusic.songs.LinkedSongs
 import java.io.IOException
 
@@ -26,7 +28,12 @@ data class PhoneFile(val song: Song, val folder: String)
  * Your saved songs, plus the one folder you chose in Android's folder picker. Harmony can't see anything else.
  * Folders are read when opened, so there is no index to build and new songs show up straight away.
  */
-class MusicLibrary(context: Context, private val clouds: Clouds) {
+class MusicLibrary(
+    context: Context,
+    private val clouds: Clouds,
+    /** Every song on the phone with its artist. Without "fresh", only if they've been read before. */
+    private val phoneSongs: (fresh: Boolean) -> List<Copy>?,
+) {
     private val resolver = context.contentResolver
     private val saved = SavedSongs(context)
     val own = OwnLibraries(context)
@@ -34,6 +41,9 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     val links = LinkedSongs(context)
     val removed = RemovedSongs(context)
     private val favourites = Folder(OwnLibraries.FAVOURITES, context.getString(R.string.favourites))
+    private val artists = Folder(ARTISTS, context.getString(R.string.artists))
+    private val noArtist = context.getString(R.string.artist_unknown)
+    @Volatile private var grouped: Pair<List<Copy>, Map<String, Artists.Group<Copy>>>? = null
 
     val hasChosenFolder get() = tree != null
 
@@ -64,11 +74,12 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
             val folders = own.folders() + clouds.albums() + phone.folders
             // A new, empty app shows how to begin instead.
             val nothing = folders.isEmpty() && phone.songs.isEmpty() && own.favourites.value.isEmpty()
-            phone.copy(folders = if (nothing) emptyList() else listOf(favourites) + folders)
+            phone.copy(folders = if (nothing) emptyList() else listOfNotNull(favourites, artists.takeIf { phone.folders.isNotEmpty() || phone.songs.isNotEmpty() }) + folders)
         }
         SAVED -> saved("")
         else ->
-            if (OwnLibraries.isOwn(folder.id)) FolderContents(emptyList(), own.songs(folder.id))
+            if (folder.id == ARTISTS || isArtist(folder.id)) byArtist(folder, fresh = true) ?: FolderContents(emptyList(), emptyList())
+            else if (OwnLibraries.isOwn(folder.id)) FolderContents(emptyList(), own.songs(folder.id))
             else if (Clouds.isCloud(folder.id)) clouds.contents(folder)
             else if (folder.id.startsWith(SAVED_PREFIX)) saved(folder.id.removePrefix(SAVED_PREFIX))
             else chosen(tree ?: throw IOException("No music folder"), folder.id)
@@ -78,7 +89,21 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     @Throws(IOException::class)
     fun glance(folder: Folder): FolderContents = remembered(folder) ?: contents(folder)
 
-    fun remembered(folder: Folder): FolderContents? = if (Clouds.isCloud(folder.id)) clouds.remembered(folder)?.let { ordered(folder, it) } else null
+    fun remembered(folder: Folder): FolderContents? = when {
+        Clouds.isCloud(folder.id) -> clouds.remembered(folder)
+        folder.id == ARTISTS || isArtist(folder.id) -> byArtist(folder, fresh = false)
+        else -> null
+    }?.let { ordered(folder, it) }
+
+    /** A page for each artist, or one artist's songs. */
+    private fun byArtist(folder: Folder, fresh: Boolean): FolderContents? {
+        val songs = phoneSongs(fresh) ?: return null
+        val groups = grouped?.takeIf { it.first === songs }?.second
+            ?: Artists.group(songs) { it.facts }.associateBy { it.key }.also { grouped = songs to it }
+        if (folder.id == ARTISTS) return FolderContents(groups.values.map { Folder("$ARTIST_PREFIX${it.key}", it.name ?: noArtist) }, emptyList())
+        val found = groups[folder.id.removePrefix(ARTIST_PREFIX)]?.songs.orEmpty().map { it.song }
+        return FolderContents(emptyList(), found.sortedWith(compareBy(NaturalOrder) { it.fileName }))
+    }
 
     private fun saved(path: String): FolderContents {
         val start = if (path.isEmpty()) SAVED_PREFIX else "$SAVED_PREFIX$path/"
@@ -108,7 +133,7 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     /** Song files really inside [folder] on the phone, not ones it only points at. */
     @Throws(IOException::class)
     fun filesUnder(folder: Folder): List<Song> {
-        if (folder == HOME || OwnLibraries.isOwn(folder.id) || Clouds.isCloud(folder.id)) return emptyList()
+        if (folder == HOME || OwnLibraries.isOwn(folder.id) || Clouds.isCloud(folder.id) || folder.id.startsWith(ARTISTS)) return emptyList()
         if (folder == SAVED || folder.id.startsWith(SAVED_PREFIX)) return inSaved(savedPathOf(folder).orEmpty()).map { it.song }
         val tree = tree ?: throw IOException("No music folder")
         fun inside(id: String): List<Song> = files(tree, id).let { contents -> contents.folders.flatMap { inside(it.id) } + contents.songs }
@@ -189,7 +214,8 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
         // Your own libraries repeat songs that are in folders too.
         if (folder != HOME) return inside(folder).distinctBy { it.uri }
         val home = contents(HOME)
-        val inFolders = home.folders.flatMap {
+        // Artist pages only repeat what's in the other folders.
+        val inFolders = home.folders.filter { it.id != ARTISTS }.flatMap {
             try {
                 inside(it)
             } catch (e: CloudException) {
@@ -221,6 +247,12 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
 
         /** Songs saved by the converter. */
         val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
+        /** A page for each artist, worked out from the songs. No files are moved. */
+        const val ARTISTS = "mymusic:artists"
+        private const val ARTIST_PREFIX = "$ARTISTS/"
+
+        fun isArtist(folderId: String) = folderId.startsWith(ARTIST_PREFIX)
+
         const val SAVED_PREFIX = "mymusic:saved/"
 
         /** Folders that already contain the saved songs. */

@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
 import app.mymusic.library.DragHandle
 import app.mymusic.library.Dragging
+import app.mymusic.library.QueueYellow
+import androidx.compose.ui.graphics.Color
 
 /** What plays next. Drag songs to change the order, or take them out. */
 @Composable
@@ -108,7 +110,7 @@ fun QueueScreen(playing: PlayerState, viewModel: PlayerViewModel, onClose: () ->
                     ) {
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(item.song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (item.added) Text(stringResource(R.string.queue_added), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            if (item.added) Text(stringResource(R.string.queue_added), Modifier.background(QueueYellow).padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.Black)
                         }
                         IconButton(onClick = { viewModel.removeFromQueue(item.key) }) {
                             Icon(painterResource(R.drawable.ic_close), "${stringResource(R.string.queue_remove)}: ${item.song.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)

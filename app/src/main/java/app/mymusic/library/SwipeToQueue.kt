@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -26,6 +28,9 @@ import app.mymusic.R
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Highlighter yellow. */
+val QueueYellow = Color(0xFFFFF200)
+
 /** Slide a song to the right to add it to the queue. It springs back, because it stays in its list. */
 @Composable
 fun SwipeToQueue(onQueue: () -> Unit, content: @Composable () -> Unit) {
@@ -35,8 +40,8 @@ fun SwipeToQueue(onQueue: () -> Unit, content: @Composable () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth()) {
         if (shift.value > 0) {
-            Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.CenterStart) {
-                Icon(painterResource(R.drawable.ic_queue), null, Modifier.padding(start = 20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Box(Modifier.matchParentSize().background(QueueYellow), contentAlignment = Alignment.CenterStart) {
+                Icon(painterResource(R.drawable.ic_queue), null, Modifier.padding(start = 20.dp).size(28.dp), tint = Color.Black)
             }
         }
         Box(

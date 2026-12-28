@@ -21,8 +21,8 @@ class HarmonyApp : Application() {
     val converter by lazy { Converter(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val clouds by lazy { Clouds(this) }
-    val library by lazy { MusicLibrary(this, clouds) }
-    val songs by lazy { SongIndex(this, library, clouds, scope) }
+    val library: MusicLibrary by lazy { MusicLibrary(this, clouds) { songs.phoneSongs(it) } }
+    val songs: SongIndex by lazy { SongIndex(this, library, clouds, scope) }
     val youTube by lazy { YouTubeSource(this, converter, songs, library.links) }
     val cloudSource by lazy { CloudSource(this, clouds, youTube, library.links, songs) }
     val playlists by lazy { PlaylistDownloader(cloudSource, scope) }

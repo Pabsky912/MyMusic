@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -58,6 +57,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
+import app.mymusic.finder.SongMatcher
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import app.mymusic.player.PlayerViewModel
+import app.mymusic.player.PlayerState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import android.widget.Toast
 import app.mymusic.cloud.CloudProblem
 import app.mymusic.cloud.CloudProblemText
 import app.mymusic.cloud.CloudScreen
@@ -77,12 +88,9 @@ fun LibraryScreen(
     viewModel: LibraryViewModel,
     clouds: CloudViewModel,
     trimmer: TrimViewModel,
-    playingId: String?,
-    onPlay: (songs: List<Song>, start: Int) -> Unit,
-    onShuffle: (List<Song>) -> Unit,
+    playing: PlayerState,
+    player: PlayerViewModel,
     onQueue: (Song) -> Unit,
-    /** Songs that are gone, so they can leave the player's queue. */
-    onDeleted: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -125,10 +133,10 @@ fun LibraryScreen(
         CloudScreen(it, clouds, onAdd = { folder ->
             clouds.close()
             viewModel.addAlbum(folder)
-        }, onPlay, modifier)
+        }, player::play, modifier)
         return
     }
-    deleting?.let { DeleteDialog(it, viewModel, onDeleted) }
+    deleting?.let { DeleteDialog(it, viewModel, player::forget) }
     editing?.let {
         LookEditor(it, viewModel, modifier)
         return
@@ -154,8 +162,21 @@ fun LibraryScreen(
     val cloud = Clouds.cloudOf(folder)
     fun nameOf(folder: Folder) = looks[folder.id]?.name ?: folder.name
 
-    Column(modifier.fillMaxSize()) {
-        Header(if (inside) nameOf(folder) else null, state.hasChosenFolder, onBack = viewModel::back, onChoose = choose)
+    val list = remember(folder.id) { LazyGridState() }
+    /** Null while the filter is closed. */
+    var find by remember(folder.id) { mutableStateOf<String?>(null) }
+    val summary = if (inside) rememberSummary(folder, viewModel, state.contents) else null
+    val look = looks[folder.id] ?: FolderLook.first(folder.id)
+    val playingHere = playing.playing && state.contents?.songs?.any { it.uri.toString() == playing.songId } == true
+    val scrolledPast by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    fun playHere() {
+        if (playingHere) player.playPause() else viewModel.collect(player::playAll)
+    }
+
+    Box(modifier.fillMaxSize()) {
+    if (inside) CoverGlow(look, summary?.covers.orEmpty(), list)
+    Column(Modifier.fillMaxSize()) {
+        if (inside) PlaylistBar(nameOf(folder), scrolledPast, playingHere, viewModel::back, ::playHere) else Header(null, state.hasChosenFolder, onBack = viewModel::back, onChoose = choose)
         // Keeps its space when hidden, so the page doesn't jump.
         Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
         trimmed?.let {
@@ -170,25 +191,23 @@ fun LibraryScreen(
             noPicker -> Message(R.string.error_no_folder_picker)
             state.failed -> Message(R.string.error_folder, R.string.choose_folder, choose)
             contents == null -> Unit
-            else -> LazyVerticalGrid(
+            else -> {
+            val words = SongMatcher.words(find.orEmpty())
+            val shownSongs = if (words.isEmpty()) contents.songs else contents.songs.filter { song ->
+                val text = SongMatcher.plain("${song.title} ${viewModel.songInfo.remembered(song)?.artist.orEmpty()}")
+                words.all { it in text }
+            }
+            LazyVerticalGrid(
                 GridCells.Fixed(2),
                 Modifier.fillMaxSize(),
+                state = list,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val empty = contents.folders.isEmpty() && contents.songs.isEmpty()
                 if (inside) {
-                    wide("top") {
-                        FolderTop(folder, contents, looks[folder.id], viewModel, onEdit = { viewModel.edit(folder) }) {
-                            if (own) OutlinedButton(onClick = { viewModel.startAdding(folder) }) { Text(stringResource(R.string.add_songs)) }
-                            if (contents.songs.size > 1) {
-                                OutlinedButton(onClick = { viewModel.startReordering(folder, contents.songs) }) { Text(stringResource(R.string.change_order)) }
-                            }
-                            viewModel.deleteKind(folder)?.let { kind -> DeleteButton(kind) { viewModel.askToDelete(folder) } }
-                        }
-                    }
+                    wide("top") { PlaylistTop(nameOf(folder), describe(folder, summary)) }
                 }
-                MusicLibrary.placeOf(folder)?.let { wide("place") { ShowInFiles(it, Modifier.padding(bottom = 8.dp)) } }
                 if (cloud != null && (downloading.running || downloading.finished || downloading.problem != null)) {
                     wide("downloading") {
                         Box(Modifier.padding(bottom = 16.dp)) { PlaylistCard(downloading, viewModel::cancelDownload, viewModel::dismissDownload, onDownloadAlike = {
@@ -207,24 +226,42 @@ fun LibraryScreen(
                         }
                     }
                 }
+                if (inside || !empty) {
+                    wide("buttons") {
+                        PlayRow(playingHere, playing.shuffle, player::toggleShuffle, ::playHere, Modifier.padding(vertical = 8.dp)) {
+                            if (!inside) AddButton(onNewLibrary = viewModel::newLibrary, onCloud = clouds::open)
+                            if (cloud != null) {
+                                IconButton(onClick = { download() }, enabled = !downloading.running) { Icon(painterResource(R.drawable.ic_download_circle), stringResource(R.string.download), Modifier.size(28.dp)) }
+                            } else if (inside && !own) {
+                                Icon(painterResource(R.drawable.ic_downloaded), stringResource(R.string.on_this_phone), Modifier.padding(end = 4.dp).size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
+                            if (inside && (MusicLibrary.placeOf(folder) != null || viewModel.deleteKind(folder) != null || (cloud == null && !empty))) PlaylistMenu(folder, viewModel, canSend = cloud == null && !empty)
+                        }
+                    }
+                }
+                if (inside) {
+                    wide("pills") {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (own && folder.id != OwnLibraries.FAVOURITES) Pill(stringResource(R.string.add), R.drawable.ic_add) { viewModel.startAdding(folder) }
+                            if (contents.songs.size > 1) {
+                                Pill(stringResource(R.string.filter), R.drawable.ic_filter, on = find != null) { find = if (find == null) "" else null }
+                                Pill(stringResource(R.string.sort), R.drawable.ic_sort) { viewModel.startReordering(folder, contents.songs) }
+                            }
+                            Pill(stringResource(R.string.edit_short), R.drawable.ic_edit) { viewModel.edit(folder) }
+                        }
+                    }
+                }
+                find?.let { text ->
+                    wide("find") {
+                        OutlinedTextField(text, { find = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text(stringResource(R.string.find_in_playlist)) }, singleLine = true)
+                    }
+                }
                 if (empty) {
                     if (problem == null) wide("empty") {
                         when {
                             own -> Message(if (folder.id == OwnLibraries.FAVOURITES) R.string.favourites_empty else R.string.library_empty)
                             state.hasChosenFolder || inside -> Message(R.string.folder_empty)
                             else -> Message(R.string.library_welcome, R.string.choose_folder, choose)
-                        }
-                    }
-                } else {
-                    wide("buttons") {
-                        Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
-                            ShuffleButton { viewModel.collect(onShuffle) }
-                            if (!inside) AddButton(onNewLibrary = viewModel::newLibrary, onCloud = clouds::open)
-                            else if (cloud != null) TextButton(onClick = { download() }, enabled = !downloading.running) { Text(stringResource(R.string.download)) }
-                            else TextButton(onClick = {
-                                viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let(viewModel::send) }
-                            }) { Text(stringResource(R.string.send_to)) }
                         }
                     }
                 }
@@ -235,19 +272,19 @@ fun LibraryScreen(
                     item(key = "new") { NewTile(R.string.new_library, R.drawable.ic_add, viewModel::newLibrary) }
                     item(key = "cloud") { NewTile(R.string.cloud_add, R.drawable.ic_cloud, clouds::open) }
                 }
-                itemsIndexed(contents.songs, key = { _, song -> song.uri.toString() }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, song ->
+                items(shownSongs, key = { it.uri.toString() }, span = { GridItemSpan(maxLineSpan) }) { song ->
                     SongRow(
                         song,
                         viewModel.songInfo,
-                        highlighted = song.uri.toString() == playingId,
+                        highlighted = song.uri.toString() == playing.songId,
                         favourite = song.uri.toString() in favourites,
                         onFavourite = viewModel::toggleFavourite,
-                        onPlay = { onPlay(contents.songs, index) },
+                        onPlay = { player.play(contents.songs, contents.songs.indexOf(song)) },
                         onQueue = { onQueue(song) },
                         onTrim = { trimmer.open(song, folder) },
                         onSend = { viewModel.send(listOf(song)) },
                         onDownload = if (downloading.running) null else ({ download(song) }),
-                        onRemove = if (inside) ({ viewModel.takeOut(folder, song) }) else null,
+                        onRemove = if (inside && !MusicLibrary.isArtist(folder.id)) ({ viewModel.takeOut(folder, song) }) else null,
                         onDelete = if (viewModel.canDelete(song)) ({ viewModel.askToDelete(song) }) else null,
                     )
                 }
@@ -258,6 +295,8 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+    }
     }
 }
 
@@ -300,13 +339,14 @@ private fun sizeOf(summary: FolderSummary?): String = when {
 
 @Composable
 private fun describe(folder: Folder, summary: FolderSummary?): String =
-    listOfNotNull(sizeOf(summary).ifEmpty { null }, Clouds.cloudOf(folder)?.label).joinToString(" · ")
+    if (folder.id == MusicLibrary.ARTISTS && summary != null) pluralStringResource(R.plurals.artists, summary.folders, summary.folders)
+    else listOfNotNull(sizeOf(summary).ifEmpty { null }, Clouds.cloudOf(folder)?.label).joinToString(" · ")
 
 @Composable
 private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewModel: LibraryViewModel, onOpen: () -> Unit, onEdit: () -> Unit) {
     val summary = rememberSummary(folder, viewModel)
     Column(Modifier.clip(coverShape).clickable(onClick = onOpen).padding(bottom = 16.dp)) {
-        FolderCover(look ?: FolderLook.first(folder.id), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
+        FolderCover(look ?: FolderLook.first(folder.id), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth(), shape = if (MusicLibrary.isArtist(folder.id)) CircleShape else coverShape)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -362,28 +402,38 @@ private fun NewTile(label: Int, icon: Int, onClick: () -> Unit) {
     }
 }
 
+/** The name and a play button appear once the big ones have scrolled away. */
 @Composable
-private fun FolderTop(
-    folder: Folder,
-    contents: FolderContents,
-    look: FolderLook?,
-    viewModel: LibraryViewModel,
-    onEdit: () -> Unit,
-    action: @Composable () -> Unit,
-) {
-    val summary = rememberSummary(folder, viewModel, contents)
-    Row(
-        Modifier.padding(top = 4.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FolderCover(look ?: FolderLook.first(folder.id), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(describe(folder, summary), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                EditButton(look?.name ?: folder.name, onEdit)
+private fun PlaylistBar(name: String, scrolled: Boolean, playing: Boolean, onBack: () -> Unit, onPlay: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, Modifier.background(Color.Black.copy(alpha = 0.08f), CircleShape)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+        if (scrolled) {
+            Text(name, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            PlayButton(playing, onPlay, size = 40.dp)
+        }
+    }
+}
+
+/** Everything else you can do with an open playlist. */
+@Composable
+private fun PlaylistMenu(folder: Folder, viewModel: LibraryViewModel, canSend: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    @Composable
+    fun Choice(label: Int, color: Color = Color.Unspecified, onClick: () -> Unit) = DropdownMenuItem(text = { Text(stringResource(label), color = color) }, onClick = {
+        open = false
+        onClick()
+    })
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            MusicLibrary.placeOf(folder)?.let { place ->
+                Choice(R.string.show_in_files) { if (!openInFiles(context, place)) Toast.makeText(context, R.string.show_in_files_failed, Toast.LENGTH_LONG).show() }
             }
-            action()
+            if (canSend) Choice(R.string.send_to) {
+                viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let(viewModel::send) }
+            }
+            viewModel.deleteKind(folder)?.let { kind -> Choice(deleteLabel(kind), MaterialTheme.colorScheme.error) { viewModel.askToDelete(folder) } }
         }
     }
 }
@@ -414,7 +464,7 @@ private fun SongRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SongCover(info?.cover, Modifier.size(52.dp))
+            SongCover(info?.cover, Modifier.size(56.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     song.title,
@@ -423,12 +473,18 @@ private fun SongRow(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                listOfNotNull(info?.artist, cloud?.label).joinToString(" · ").ifEmpty { null }?.let {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(if (cloud == null) R.drawable.ic_downloaded else R.drawable.ic_cloud),
+                        stringResource(if (cloud == null) R.string.on_this_phone else R.string.in_the_cloud),
+                        Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                     Text(
-                        it,
+                        listOfNotNull(info?.artist, cloud?.label).joinToString(" · "),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

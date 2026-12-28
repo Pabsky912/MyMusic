@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,7 +43,9 @@ import app.mymusic.cloud.CloudProblemText
 import app.mymusic.cloud.CloudViewModel
 import app.mymusic.library.FavouriteButton
 import app.mymusic.library.LibraryViewModel
-import app.mymusic.library.ShuffleButton
+import app.mymusic.library.PlayRow
+import app.mymusic.player.PlayerState
+import app.mymusic.player.PlayerViewModel
 import app.mymusic.library.Song
 import app.mymusic.library.SongCover
 import app.mymusic.library.SwipeToQueue
@@ -55,9 +56,8 @@ fun SongsScreen(
     viewModel: SongsViewModel,
     library: LibraryViewModel,
     clouds: CloudViewModel,
-    playingId: String?,
-    onPlay: (List<Song>, Int) -> Unit,
-    onShuffle: (List<Song>) -> Unit,
+    playing: PlayerState,
+    player: PlayerViewModel,
     onQueue: (Song) -> Unit,
     /** Something in the Library tab needs you, such as signing in. */
     onOpenLibrary: () -> Unit,
@@ -125,10 +125,7 @@ fun SongsScreen(
                 if (filter == SongFilter.REPEATED) {
                     Text(stringResource(if (songs.isEmpty()) R.string.songs_no_repeats else R.string.songs_repeats_hint), Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium)
                 } else if (songs.isNotEmpty()) {
-                    Row(Modifier.padding(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { onPlay(files(), 0) }) { Text(stringResource(R.string.play_all)) }
-                        ShuffleButton { onShuffle(files()) }
-                    }
+                    PlayRow(playing = false, playing.shuffle, player::toggleShuffle, onPlay = { player.playAll(files()) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { }
                 } else if (list != null) {
                     Text(stringResource(R.string.no_songs_found), Modifier.padding(16.dp))
                 }
@@ -137,7 +134,7 @@ fun SongsScreen(
         itemsIndexed(songs, key = { _, song -> song.best.song.uri.toString() }) { index, song ->
             SwipeToQueue({ onQueue(song.best.song) }) {
                 Row(
-                    Modifier.fillMaxWidth().clickable { onPlay(files(), index) }
+                    Modifier.fillMaxWidth().clickable { player.play(files(), index) }
                         .semantics {
                             customActions = listOf(CustomAccessibilityAction(addToQueue) {
                                 onQueue(song.best.song)
@@ -159,10 +156,10 @@ fun SongsScreen(
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        val playing = song.copies.any { it.song.uri.toString() == playingId }
+                        val isPlaying = song.copies.any { it.song.uri.toString() == playing.songId }
                         Text(
                             file.title,
-                            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyLarge,

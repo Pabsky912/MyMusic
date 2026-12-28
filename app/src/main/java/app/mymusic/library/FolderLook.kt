@@ -50,8 +50,11 @@ data class FolderLook(val name: String? = null, val background: Background = Bac
 
     companion object {
         /** How a folder looks until you change it. */
-        fun first(folderId: String) =
-            if (folderId == OwnLibraries.FAVOURITES) FolderLook(stickers = listOf(Sticker("❤️", x = 0.8f, y = 0.8f, size = 0.32f))) else FolderLook()
+        fun first(folderId: String) = when (folderId) {
+            OwnLibraries.FAVOURITES -> FolderLook(stickers = listOf(Sticker("❤️", x = 0.8f, y = 0.8f, size = 0.32f)))
+            MusicLibrary.ARTISTS -> FolderLook(stickers = listOf(Sticker("🎤", x = 0.8f, y = 0.8f, size = 0.32f)))
+            else -> FolderLook()
+        }
 
         internal fun parse(json: String): FolderLook? = try {
             val root = ObjectMapper().readTree(json)

@@ -25,7 +25,7 @@ class SongDeletion(private val context: Context, private val library: MusicLibra
     private val resolver = context.contentResolver
 
     fun canDelete(folder: Folder): Boolean = when {
-        folder == MusicLibrary.HOME || OwnLibraries.isOwn(folder.id) || Clouds.isCloud(folder.id) -> false
+        folder == MusicLibrary.HOME || OwnLibraries.isOwn(folder.id) || Clouds.isCloud(folder.id) || folder.id.startsWith(MusicLibrary.ARTISTS) -> false
         folder == MusicLibrary.SAVED || folder.id.startsWith(MusicLibrary.SAVED_PREFIX) -> SavedSongs.SUPPORTED
         else -> library.chosenIsPhoneStorage && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     }

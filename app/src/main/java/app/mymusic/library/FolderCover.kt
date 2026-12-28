@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -43,9 +44,9 @@ val coverShape = RoundedCornerShape(12.dp)
 
 /** A square cover: song covers, a colour or a photo, with stickers on top. [selected] is the sticker being edited. */
 @Composable
-fun FolderCover(look: FolderLook, covers: List<ImageBitmap>, looks: FolderLooks, modifier: Modifier = Modifier, selected: Int? = null) {
+fun FolderCover(look: FolderLook, covers: List<ImageBitmap>, looks: FolderLooks, modifier: Modifier = Modifier, selected: Int? = null, shape: Shape = coverShape) {
     // Decoration only: the folder's name is always written next to it.
-    BoxWithConstraints(modifier.aspectRatio(1f).clip(coverShape).clearAndSetSemantics { }) {
+    BoxWithConstraints(modifier.aspectRatio(1f).clip(shape).clearAndSetSemantics { }) {
         when (val background = look.background) {
             Background.Songs -> Collage(covers)
             is Background.Color -> Box(Modifier.fillMaxSize().background(Color(background.argb)))

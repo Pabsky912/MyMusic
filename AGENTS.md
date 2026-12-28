@@ -85,6 +85,11 @@ worse than a second copy. `SongIndex` knows every song: it reads the phone's fil
 `Source.owned` first. Songs it leaves out are added to `LinkedSongs`, so the playlist's folder still shows them. Only copies on the
 phone count as owned.
 
+**Artists.** `Artists` names a song's artist from its tags and title. `mymusic:artists` and the pages in it are worked out from
+`SongIndex`, so they hold no files and can't be deleted.
+
+**Look.** The owner asked for Spotify's layout on white, with the phone's accent colours and highlighter yellow for the queue.
+
 **Favourites** are an own library with a fixed id, `mymusic:own/favourites`, that can't be deleted.
 
 **Removing from a playlist.** `RemovedSongs` only hides a song in one folder. The file stays, so the Songs tab still lists it, and

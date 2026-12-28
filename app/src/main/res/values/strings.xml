@@ -6,7 +6,6 @@
     <string name="change_folder">Change folder</string>
     <string name="folder_empty">There are no songs here yet.</string>
     <string name="play_all">Play all</string>
-    <string name="shuffle">Shuffle</string>
     <string name="back">Back</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
@@ -49,6 +48,18 @@
     <string name="queue_added">Added by you</string>
     <string name="queue_clear">Clear added</string>
     <string name="queue_remove">Remove from queue</string>
+    <string name="filter">Filter</string>
+    <string name="sort">Sort</string>
+    <string name="edit_short">Edit</string>
+    <string name="find_in_playlist">Find in this playlist</string>
+    <string name="on_this_phone">On this phone</string>
+    <string name="in_the_cloud">In the cloud</string>
+    <string name="artists">Artists</string>
+    <string name="artist_unknown">Unknown artist</string>
+    <plurals name="artists">
+        <item quantity="one">%1$d artist</item>
+        <item quantity="other">%1$d artists</item>
+    </plurals>
     <string name="favourites">Favourites</string>
     <string name="favourites_empty">Tap the heart next to a song and it appears here.</string>
     <string name="favourite_add">Add to favourites</string>

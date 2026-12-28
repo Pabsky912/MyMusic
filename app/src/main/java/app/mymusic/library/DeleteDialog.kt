@@ -58,12 +58,7 @@ fun DeleteDialog(state: Deleting, viewModel: LibraryViewModel, onDeleted: (Set<S
         confirmButton = {
             if (done) TextButton(onClick = viewModel::stopDeleting) { Text(stringResource(R.string.ok)) }
             else TextButton(onClick = { viewModel.delete(onDeleted) }, enabled = !state.running && (plan != null || !state.onPhone)) {
-                val label = when (state.kind) {
-                    Deleting.Kind.LIBRARY -> R.string.delete_library
-                    Deleting.Kind.CLOUD_ALBUM -> R.string.cloud_remove
-                    else -> R.string.delete_from_phone
-                }
-                Text(stringResource(label), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(deleteLabel(state.kind)), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = if (done) null else ({

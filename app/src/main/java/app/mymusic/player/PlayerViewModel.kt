@@ -84,9 +84,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val positionMs get() = controller?.currentPosition ?: 0
 
-    fun play(songs: List<Song>, start: Int) = start(songs, start, shuffle = null)
-
-    fun shuffle(songs: List<Song>) = start(songs, songs.indices.random(), shuffle = true)
+    /** From the top, or from anywhere if shuffle is on. */
+    fun playAll(songs: List<Song>) = play(songs, if (_state.value.shuffle) songs.indices.random() else 0)
 
     /** Also restarts after an error or at the end of the queue. */
     @OptIn(UnstableApi::class)
@@ -175,11 +174,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun start(songs: List<Song>, start: Int, shuffle: Boolean?) = withPlayer { player ->
+    /** Plays the song at [start] and queues the rest of its playlist. */
+    fun play(songs: List<Song>, start: Int) = withPlayer { player ->
         _state.update { it.copy(failedTitle = null) }
         // Songs you added still come next.
         val waiting = waiting(player)
-        val shuffled = shuffle ?: player.shuffleModeEnabled
+        val shuffled = player.shuffleModeEnabled
         // The service shuffles when this is switched on, so it has to see the album's own order first.
         player.shuffleModeEnabled = false
         player.setMediaItems(QueueOrder.from(songs.map { item(it) }, start, waiting), 0, C.TIME_UNSET)

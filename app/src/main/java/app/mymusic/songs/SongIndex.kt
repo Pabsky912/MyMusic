@@ -103,6 +103,9 @@ class SongIndex(private val context: Context, private val library: MusicLibrary,
         copies
     }
 
+    /** The songs found last time, unless [fresh]. */
+    fun phoneSongs(fresh: Boolean): List<Copy>? = if (fresh) readPhone() else phone
+
     fun onPhone(facts: SongFacts, among: List<Copy> = readPhone()): Copy? = among.firstOrNull { SameSong.same(it.facts, facts) }
 
     /** What a drive said about a song, if the drive has been looked through. */

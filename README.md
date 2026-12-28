@@ -32,8 +32,11 @@ see [CLOUD-SETUP.md](CLOUD-SETUP.md).
 **All songs.** The Songs tab lists every song on the phone, in OneDrive and in Google Drive once, with where each copy is.
 Search it, or show only one place or the songs that are on the phone twice. It checks for changes when you open the tab.
 
-**Favourites and shuffle.** Tap the heart next to a song to add it to the Favourites album. Shuffle is next to Play all,
-in the small player and in the full one.
+**Favourites and artists.** Tap the heart next to a song to add it to the Favourites album. The Artists album has a page for each
+artist, worked out from song files and titles; no files are moved.
+
+**Playing.** Tap a song to play it and queue the rest of its playlist: on to the end, then round from the top, or shuffled if
+shuffle is on. **Filter** finds a song in a long playlist.
 
 **Playlists you change.** Press and hold a song and choose **Remove from this playlist**. The file stays on the phone, and a
 button at the end of the list brings removed songs back.

@@ -37,7 +37,7 @@ fun ShowInFiles(place: String, modifier: Modifier = Modifier) {
     }
 }
 
-private fun openInFiles(context: Context, place: String): Boolean = try {
+internal fun openInFiles(context: Context, place: String): Boolean = try {
     val folder = DocumentsContract.buildDocumentUri(MusicLibrary.PHONE_STORAGE, "primary:$place")
     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(folder, DocumentsContract.Document.MIME_TYPE_DIR))
     true

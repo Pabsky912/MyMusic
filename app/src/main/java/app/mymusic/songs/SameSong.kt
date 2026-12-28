@@ -31,14 +31,22 @@ internal data class SongKey(val title: String, val versions: Set<String>, val ar
         private val onlyVersion = Regex("""^(?:\d{4} )?(?:live|en vivo|en directo|remaster(?:ed|izado|izada)?|acoustic|mono|stereo|radio edit|single version|album version|from|bonus)\b.*""", RegexOption.IGNORE_CASE)
         private val channelWords = Regex("""\s+-\s+topic$|vevo$|\bofficial\b|\boficial\b""", RegexOption.IGNORE_CASE)
 
-        fun of(name: String, artist: String?): SongKey {
-            val clean = name.replace('_', ' ').replace(trackNumber, "")
+        /** "01 - Queen - Radio Ga Ga (Official Video)" is "Queen" and "Radio Ga Ga". Just the title if no artist is named. */
+        fun partsOf(name: String): List<String> {
+            val clean = cleaned(name)
+            val parts = clean.split(dash).map { it.trim() }.filter { part -> part.isNotEmpty() && !part.all { it.isDigit() } }
+            return if (parts.size > 1 && !onlyVersion.matches(parts[1])) parts else listOf(parts.joinToString(" - ").ifEmpty { clean })
+        }
+
+        private fun cleaned(name: String) = name.replace('_', ' ').replace(trackNumber, "")
                 // A live recording's video is still a live recording.
                 .replace(noiseInBrackets) { if (SongMatcher.versions(it.value).isEmpty()) "" else it.value }
                 .replace(noiseAtEnd, "")
-            val parts = clean.split(dash).map { it.trim() }.filter { part -> part.isNotEmpty() && !part.all { it.isDigit() } }
-            val hasArtist = parts.size > 1 && !onlyVersion.matches(parts[1])
-            val title = if (hasArtist) parts.drop(1).joinToString(" - ") else parts.joinToString(" - ").ifEmpty { clean }
+
+        fun of(name: String, artist: String?): SongKey {
+            val parts = partsOf(name)
+            val hasArtist = parts.size > 1
+            val title = if (hasArtist) parts.drop(1).joinToString(" - ") else parts[0]
             val artists = SongMatcher.words(artist.orEmpty().replace(channelWords, "")) + if (hasArtist) SongMatcher.words(parts[0]) else emptySet()
             val core = SongMatcher.plain(SongMatcher.coreTitle(title)).ifEmpty { title.trim() }
             // "The The" is a band.
