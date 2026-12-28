@@ -105,6 +105,19 @@ class MusicLibrary(
         return FolderContents(emptyList(), found.sortedWith(compareBy(NaturalOrder) { it.fileName }))
     }
 
+    /** The page of a song's artist, and the page that's in. Null if nobody knows who it's by. */
+    fun artistOf(song: Song): List<Folder>? {
+        for (fresh in listOf(false, true)) {
+            byArtist(artists, fresh)
+            val groups = grouped?.second?.values ?: continue
+            // The same file can have two addresses.
+            val group = groups.firstOrNull { group -> group.songs.any { it.song.uri == song.uri } }
+                ?: groups.firstOrNull { group -> group.songs.any { it.song.fileName == song.fileName } } ?: continue
+            return group.name?.let { listOf(artists, Folder("$ARTIST_PREFIX${group.key}", it)) }
+        }
+        return null
+    }
+
     private fun saved(path: String): FolderContents {
         val start = if (path.isEmpty()) SAVED_PREFIX else "$SAVED_PREFIX$path/"
         return withLinks(path, FolderContents(saved.folders(path).map { Folder("$start$it", it) }, saved.list(path)))

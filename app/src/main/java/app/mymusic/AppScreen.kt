@@ -63,6 +63,7 @@ fun AppScreen(
     songs: SongsViewModel,
     sharedLinks: Int,
     cloudReturns: Int,
+    openedSongs: Int,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -78,6 +79,13 @@ fun AppScreen(
         if (sharedLinks > 0) {
             tab = Tab.CONVERT
             nowPlayingOpen = false
+            queueOpen = false
+        }
+    }
+
+    LaunchedEffect(openedSongs) {
+        if (openedSongs > 0) {
+            nowPlayingOpen = true
             queueOpen = false
         }
     }
@@ -125,7 +133,10 @@ fun AppScreen(
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing, player, addToQueue, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing, player, addToQueue, onOpenQueue = {
+                nowPlayingOpen = true
+                queueOpen = true
+            }, modifier)
             Tab.SONGS -> SongsScreen(songs, library, cloud, playing, player, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, modifier)
         }

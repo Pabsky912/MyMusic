@@ -4,45 +4,44 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LabeledIntent
 import android.net.Uri
+import app.mymusic.R
 
-/** An app that needs songs handed over in its own way. */
-enum class SendTarget(val label: String, val packageName: String, val asFiles: Boolean) {
-    // WhatsApp renames songs it plays in the chat, so there's a choice.
-    WHATSAPP("WhatsApp", "com.whatsapp", asFiles = true),
-    WHATSAPP_AUDIO("WhatsApp", "com.whatsapp", asFiles = false),
-    WHATSAPP_BUSINESS("WhatsApp Business", "com.whatsapp.w4b", asFiles = true),
-    WHATSAPP_BUSINESS_AUDIO("WhatsApp Business", "com.whatsapp.w4b", asFiles = false),
-    ONEDRIVE("OneDrive", "com.microsoft.skydrive", asFiles = false),
-    GOOGLE_DRIVE("Google Drive", "com.google.android.apps.docs", asFiles = false),
-}
-
+/** Shares songs as files through Android's own share sheet. */
 object SendSongs {
     /** Android can't pass much more than this between apps in one go. */
     const val MOST = 500
 
-    /** The apps on this phone that say they accept these songs. */
-    fun targets(context: Context, songs: List<Song>): List<SendTarget> =
-        SendTarget.entries.filter { intentFor(context, songs, it) != null }
+    private val whatsApps = listOf("com.whatsapp", "com.whatsapp.w4b")
+    private const val ONEDRIVE = "com.microsoft.skydrive"
 
-    /** Returns false if the app couldn't be opened. */
-    fun send(context: Context, songs: List<Song>, target: SendTarget?): Boolean = try {
-        val intent = if (target == null) Intent.createChooser(intent(songs, "audio/*", asFiles = false), null) else intentFor(context, songs, target)
-        intent?.let(context::startActivity) != null
+    /** Returns false if the share sheet couldn't be opened. */
+    fun send(context: Context, songs: List<Song>): Boolean = try {
+        context.startActivity(chooser(context, songs))
+        true
     } catch (_: ActivityNotFoundException) {
         false
     }
 
-    private fun intentFor(context: Context, songs: List<Song>, target: SendTarget): Intent? {
-        // Apps differ in which description they accept, so try the most exact first.
-        val exact = if (target.asFiles) songs.map { SongFileProvider.typeOf(it.fileName) }.distinct().singleOrNull() else "audio/*"
-        val types = listOfNotNull(exact, "*/*")
-        return types.map { intent(songs, it, target.asFiles).setPackage(target.packageName) }
-            .firstOrNull { it.resolveActivity(context.packageManager) != null }
+    internal fun chooser(context: Context, songs: List<Song>): Intent {
+        val type = songs.map { SongFileProvider.typeOf(it.fileName) }.distinct().singleOrNull() ?: "audio/*"
+        // WhatsApp renames whatever is announced as audio to "AUD-…", so it gets a second entry that announces a file.
+        val asFile = songs.map { SongFileProvider.fileTypeOf(it.fileName) }.distinct().singleOrNull() ?: "*/*"
+        val named = whatsApps.firstNotNullOfOrNull { entry(context, songs, it, listOf(asFile, "*/*"), context.getString(R.string.share_whatsapp_named)) }
+        // OneDrive was missing from the share sheet on the owner's phone.
+        val oneDrive = entry(context, songs, ONEDRIVE, listOf(type, "*/*"), "OneDrive")
+        // Android shows two of these at most.
+        return Intent.createChooser(intent(songs, type), null).putExtra(Intent.EXTRA_INITIAL_INTENTS, listOfNotNull(named, oneDrive).toTypedArray())
     }
 
-    private fun intent(songs: List<Song>, type: String, asFiles: Boolean): Intent {
-        val uris = ArrayList<Uri>(songs.map { if (asFiles) SongFileProvider.uriFor(it) else it.uri })
+    private fun entry(context: Context, songs: List<Song>, app: String, types: List<String>, label: String): Intent? =
+        types.map { intent(songs, it).setPackage(app) }.firstNotNullOfOrNull { intent ->
+            intent.resolveActivity(context.packageManager)?.let { LabeledIntent(intent.setComponent(it), app, label, 0) }
+        }
+
+    private fun intent(songs: List<Song>, type: String): Intent {
+        val uris = ArrayList<Uri>(songs.map { SongFileProvider.uriFor(it) })
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
         } else {

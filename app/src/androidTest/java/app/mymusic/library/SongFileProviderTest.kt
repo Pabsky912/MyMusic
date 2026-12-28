@@ -1,14 +1,13 @@
 package app.mymusic.library
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -28,12 +27,15 @@ class SongFileProviderTest {
         file.delete()
         try {
             val uri = SongFileProvider.uriFor(song)
-            assertEquals("application/x-mp3", resolver.getType(uri))
-            // Known labels would be shown by their usual ending, so these must be unknown or match the song.
-            for (ending in listOf("mp3", "m4a", "flac", "ogg", "opus", "wav")) {
-                val usual = MimeTypeMap.getSingleton().getExtensionFromMimeType(SongFileProvider.typeOf("Song.$ending"))
-                assertTrue("$ending is shown as $usual", usual == null || usual == ending)
-            }
+            assertEquals("audio/mpeg", resolver.getType(uri))
+            val sheet = SendSongs.chooser(context, listOf(song))
+            @Suppress("DEPRECATION") val shared = sheet.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            assertEquals("audio/mpeg", shared.type)
+            assertEquals(uri, shared.clipData!!.getItemAt(0).uri)
+            // Songs that went through WhatsApp under this label open in Harmony.
+            val opened = Intent(Intent.ACTION_VIEW).setDataAndType(uri, SongFileProvider.fileTypeOf(name)).setPackage(context.packageName)
+            assertEquals("application/x-mp3", opened.type)
+            assertEquals("app.mymusic.MainActivity", opened.resolveActivity(context.packageManager)?.className)
             resolver.query(uri, null, null, null, null)!!.use {
                 it.moveToFirst()
                 assertEquals(name, it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)))

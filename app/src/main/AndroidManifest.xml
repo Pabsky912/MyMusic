@@ -19,7 +19,6 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.microsoft.skydrive" />
-        <package android:name="com.google.android.apps.docs" />
     </queries>
 
     <application
@@ -47,6 +46,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="msauth" android:host="app.mymusic" />
+            </intent-filter>
+            <!-- Opens songs sent through WhatsApp with these labels, which hardly any other app knows. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-mp3" />
+                <data android:mimeType="application/x-m4a" />
+                <data android:mimeType="application/x-opus" />
+                <data android:mimeType="application/x-ogg" />
+                <data android:mimeType="application/x-flac" />
+                <data android:mimeType="application/x-wav" />
             </intent-filter>
             <!-- Lets you tap Share > Harmony in the YouTube app. -->
             <intent-filter>

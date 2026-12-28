@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -20,6 +22,9 @@ import app.mymusic.library.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlayerState(
     val songId: String? = null,
@@ -188,11 +193,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         player.play()
     }
 
-    private fun item(song: Song, added: Boolean = false) = MediaItem.Builder()
+    /** Plays a song another app handed over. Harmony can only read it for now, so it can't become a favourite. */
+    fun open(address: Uri) {
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) { runCatching { nameOf(address) }.getOrNull() } ?: address.lastPathSegment.orEmpty()
+            // Harmony may only just have started.
+            connection.addListener({
+                withPlayer { player ->
+                    _state.update { it.copy(failedTitle = null) }
+                    player.setMediaItem(item(Song(address, name), kept = false))
+                    player.prepare()
+                    player.play()
+                }
+            }, ContextCompat.getMainExecutor(getApplication()))
+        }
+    }
+
+    private fun nameOf(address: Uri): String? =
+        getApplication<Application>().contentResolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun item(song: Song, added: Boolean = false, kept: Boolean = true) = MediaItem.Builder()
         .setMediaId(song.uri.toString())
         // Artist and cover are read from the file when it plays.
         .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setExtras(Bundle().apply {
-            putString(FILE_NAME, song.fileName)
+            if (kept) putString(FILE_NAME, song.fileName)
             putBoolean(ADDED, added)
         }).build())
         .build()

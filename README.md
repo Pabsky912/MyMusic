@@ -49,8 +49,9 @@ player down to go back to your playlist.
 says if the songs are also used somewhere else. Android asks too if Harmony didn't save the song itself. Nothing is ever
 deleted from a cloud drive.
 
-**Send to…** hands a song or a whole folder to another app, such as Google Drive. Songs sent to WhatsApp go as files,
-so they keep their names.
+**Share** opens Android's own share sheet and hands over songs as normal audio files, so other phones can open them. WhatsApp
+plays them in the chat but changes their name; **WhatsApp (keep name)** in the same sheet sends a file instead. Harmony opens
+those files when you tap them; a phone without Harmony may not.
 
 **Library and player.** Choose your music folder once, browse the folders inside it, and play a song, a folder
 or everything shuffled. Music keeps playing with the screen off, with lock screen, notification and headphone
@@ -73,7 +74,7 @@ controls. Saved songs are in the phone's Files app under Internal storage › Mu
   optional. It can't see your contacts, location or accounts.
 - It can only see the songs it saved and the music folder you choose, and can't change your own files. It
   deletes songs only when you ask and confirm.
-- It checks whether WhatsApp, OneDrive and Google Drive are installed, only to offer them in Send to…
+- It checks whether WhatsApp and OneDrive are installed, only to offer them when you share
 - Songs in `Music/Harmony` stay if you remove the app. Other apps you've allowed to see your music can see them.
 - Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
 - If you sign in to a cloud drive, Harmony may only read files. Microsoft's sign-in is kept encrypted on the phone;

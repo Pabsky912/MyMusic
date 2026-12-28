@@ -104,9 +104,10 @@ the player's built-in shuffle order is turned off, because it would put queued s
 "added" mark and stay right behind the playing one. Tapping a song queues its whole playlist: on to
 the end, then round from the top. `PlayerViewModel` sends albums unshuffled and then switches shuffle on.
 
-**Sharing.** WhatsApp renames anything it gets as audio to `AUD-…`, and showed `application/octet-stream` as "BIN". Songs
-for WhatsApp therefore go through `SongFileProvider` with labels like `application/x-mp3`. Other apps get the normal
-audio address.
+**Sharing.** The owner wants Android's share sheet. `SongFileProvider` gives each song its own name and true type (`audio/mpeg`).
+WhatsApp renames audio to `AUD-…`, shows `application/octet-stream` as "BIN", and sends `application/x-mp3` as a named file that
+phones say they have no app for. So the sheet also has "WhatsApp (keep name)", whose intent says `application/x-mp3` while the
+file itself says `audio/mpeg`; nobody had tried that on a phone when it was written. `MainActivity` opens `application/x-mp3`.
 
 **Trimming.** `Trimmer` copies the song to the cache and uses the converter's ffmpeg. Without fades the sound is copied
 without encoding, so it loses nothing. The song is passed to ffmpeg twice, to keep its cover and tags.

@@ -9,11 +9,12 @@ import android.os.Binder
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import java.io.FileNotFoundException
 
 /**
- * Offers a song as a file with its own name. WhatsApp renames anything it's given as audio to "AUD-…", and shows
- * unlabelled files as "BIN". Labels like "application/x-mp3" are neither, so it should go by the file's name. Other apps can only open the exact songs you send them.
+ * Offers a song as a file with its own name and its true type, so the phone that gets it knows which app opens it.
+ * Other apps can only open the exact songs you send them.
  */
 class SongFileProvider : ContentProvider() {
     override fun onCreate() = true
@@ -56,10 +57,19 @@ class SongFileProvider : ContentProvider() {
         private const val AUTHORITY = "app.mymusic.songfiles"
         private const val CODING = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
 
-        fun typeOf(fileName: String): String {
-            val extension = fileName.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
-            return if (extension.isEmpty()) "application/octet-stream" else "application/x-$extension"
+        private fun extensionOf(fileName: String) = fileName.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
+
+        fun typeOf(fileName: String): String = when (val extension = extensionOf(fileName)) {
+            "mp3" -> "audio/mpeg"
+            "m4a" -> "audio/mp4"
+            "opus", "ogg" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/x-wav"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "audio/*"
         }
+
+        /** Says "a file" instead of "audio". Harmony opens these itself (see the manifest), because hardly any other app does. */
+        fun fileTypeOf(fileName: String): String = extensionOf(fileName).let { if (it.isEmpty()) "*/*" else "application/x-$it" }
 
         fun uriFor(song: Song): Uri = Uri.Builder().scheme("content").authority(AUTHORITY)
             .appendPath(Base64.encodeToString(song.uri.toString().toByteArray(), CODING))

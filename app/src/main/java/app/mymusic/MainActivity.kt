@@ -1,5 +1,6 @@
 package app.mymusic
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private val player: PlayerViewModel by viewModels()
     private var sharedLinks by mutableIntStateOf(0)
     private var cloudReturns by mutableIntStateOf(0)
+    private var openedSongs by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         if (savedInstanceState == null) handle(intent)
-        setContent { HarmonyTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns) } }
+        setContent { HarmonyTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns, openedSongs) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -57,6 +59,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }?.let {
+                player.open(it)
+                openedSongs++
+            }
             intent.data?.takeIf { it.scheme == AppIdentity.SCHEME }?.let {
                 cloud.onMicrosoftAnswer(it)
                 cloudReturns++

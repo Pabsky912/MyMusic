@@ -2,6 +2,7 @@ package app.mymusic.library
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -27,7 +28,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,6 +91,7 @@ fun LibraryScreen(
     playing: PlayerState,
     player: PlayerViewModel,
     onQueue: (Song) -> Unit,
+    onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -115,7 +116,7 @@ fun LibraryScreen(
     val reordering by viewModel.reordering.collectAsStateWithLifecycle()
     val trimming by trimmer.state.collectAsStateWithLifecycle()
     val trimmed by trimmer.saved.collectAsStateWithLifecycle()
-    val sending by viewModel.sending.collectAsStateWithLifecycle()
+    val filing by viewModel.filing.collectAsStateWithLifecycle()
 
     val downloading by viewModel.downloading.collectAsStateWithLifecycle()
     val cloudState by clouds.state.collectAsStateWithLifecycle()
@@ -153,7 +154,17 @@ fun LibraryScreen(
         TrimScreen(it, trimmer, onSaved = viewModel::refresh, modifier)
         return
     }
-    sending?.let { SendDialog(it, onClose = { viewModel.send(null) }) }
+    filing?.let {
+        val done = stringResource(R.string.added_to_playlist)
+        fun added(name: String) = Toast.makeText(context, done.format(name), Toast.LENGTH_SHORT).show()
+        AddToPlaylist(it.playlists, onAdd = { playlist ->
+            viewModel.file(playlist)
+            added(playlist.name)
+        }, onNew = { name ->
+            viewModel.fileInNew(name)
+            added(name)
+        }, onClose = viewModel::stopFiling)
+    }
     BackHandler(enabled = state.path.size > 1, onBack = viewModel::back)
 
     val folder = state.path.last()
@@ -235,7 +246,9 @@ fun LibraryScreen(
                             } else if (inside && !own) {
                                 Icon(painterResource(R.drawable.ic_downloaded), stringResource(R.string.on_this_phone), Modifier.padding(end = 4.dp).size(28.dp), tint = MaterialTheme.colorScheme.primary)
                             }
-                            if (inside && (MusicLibrary.placeOf(folder) != null || viewModel.deleteKind(folder) != null || (cloud == null && !empty))) PlaylistMenu(folder, viewModel, canSend = cloud == null && !empty)
+                            if (inside) PlaylistMenu(folder, nameOf(folder), describe(folder, summary), viewModel, canSend = cloud == null && !empty) {
+                                FolderCover(look, summary?.covers.orEmpty(), viewModel.looks, Modifier.size(56.dp))
+                            }
                         }
                     }
                 }
@@ -282,7 +295,12 @@ fun LibraryScreen(
                         onPlay = { player.play(contents.songs, contents.songs.indexOf(song)) },
                         onQueue = { onQueue(song) },
                         onTrim = { trimmer.open(song, folder) },
-                        onSend = { viewModel.send(listOf(song)) },
+                        onSend = { share(context, listOf(song)) },
+                        onAdd = { viewModel.startFiling(song) },
+                        onOpenQueue = onOpenQueue.takeIf { playing.songId != null },
+                        onArtist = if (MusicLibrary.isArtist(folder.id)) null else ({
+                            viewModel.openArtist(song) { Toast.makeText(context, R.string.artist_not_known, Toast.LENGTH_SHORT).show() }
+                        }),
                         onDownload = if (downloading.running) null else ({ download(song) }),
                         onRemove = if (inside && !MusicLibrary.isArtist(folder.id)) ({ viewModel.takeOut(folder, song) }) else null,
                         onDelete = if (viewModel.canDelete(song)) ({ viewModel.askToDelete(song) }) else null,
@@ -416,26 +434,36 @@ private fun PlaylistBar(name: String, scrolled: Boolean, playing: Boolean, onBac
 
 /** Everything else you can do with an open playlist. */
 @Composable
-private fun PlaylistMenu(folder: Folder, viewModel: LibraryViewModel, canSend: Boolean) {
+private fun PlaylistMenu(folder: Folder, name: String, details: String, viewModel: LibraryViewModel, canSend: Boolean, cover: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    @Composable
-    fun Choice(label: Int, color: Color = Color.Unspecified, onClick: () -> Unit) = DropdownMenuItem(text = { Text(stringResource(label), color = color) }, onClick = {
-        open = false
-        onClick()
-    })
-    Box {
-        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) }
+    if (open) MenuSheet(
+        name,
+        details,
+        listOfNotNull(
+            if (canSend) Choice(R.drawable.ic_share, R.string.share) {
+                viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let { share(context, it) } }
+            } else null,
+            Choice(R.drawable.ic_edit, R.string.edit_look) { viewModel.edit(folder) },
             MusicLibrary.placeOf(folder)?.let { place ->
-                Choice(R.string.show_in_files) { if (!openInFiles(context, place)) Toast.makeText(context, R.string.show_in_files_failed, Toast.LENGTH_LONG).show() }
-            }
-            if (canSend) Choice(R.string.send_to) {
-                viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let(viewModel::send) }
-            }
-            viewModel.deleteKind(folder)?.let { kind -> Choice(deleteLabel(kind), MaterialTheme.colorScheme.error) { viewModel.askToDelete(folder) } }
-        }
+                Choice(R.drawable.ic_folder, R.string.show_in_files) { if (!openInFiles(context, place)) Toast.makeText(context, R.string.show_in_files_failed, Toast.LENGTH_LONG).show() }
+            },
+            viewModel.deleteKind(folder)?.let { kind -> Choice(R.drawable.ic_delete, deleteLabel(kind), danger = true) { viewModel.askToDelete(folder) } },
+        ),
+        onClose = { open = false },
+        picture = cover,
+    )
+}
+
+/** Opens Android's share sheet. */
+private fun share(context: Context, songs: List<Song>) {
+    val problem = when {
+        songs.size > SendSongs.MOST -> context.getString(R.string.send_too_many, SendSongs.MOST)
+        !SendSongs.send(context, songs) -> context.getString(R.string.send_failed)
+        else -> return
     }
+    Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
 }
 
 @Composable
@@ -449,6 +477,9 @@ private fun SongRow(
     onQueue: () -> Unit,
     onTrim: () -> Unit,
     onSend: () -> Unit,
+    onAdd: () -> Unit,
+    onOpenQueue: (() -> Unit)?,
+    onArtist: (() -> Unit)?,
     onDownload: (() -> Unit)?,
     onRemove: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -490,46 +521,30 @@ private fun SongRow(
                 }
             }
             FavouriteButton(song, favourite, onFavourite)
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
-                }
-                DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.queue_add)) }, onClick = {
-                        menuOpen = false
-                        onQueue()
-                    })
-                    if (cloud != null) {
-                        // A cloud song has to be on the phone before it can be changed or sent.
-                        DropdownMenuItem(text = { Text(stringResource(R.string.download)) }, enabled = onDownload != null, onClick = {
-                            menuOpen = false
-                            onDownload?.invoke()
-                        })
-                    } else {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
-                            menuOpen = false
-                            onTrim()
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
-                            menuOpen = false
-                            onSend()
-                        })
-                    }
-                    if (onRemove != null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
-                            menuOpen = false
-                            onRemove()
-                        })
-                    }
-                    if (onDelete != null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_phone), color = MaterialTheme.colorScheme.error) }, onClick = {
-                            menuOpen = false
-                            onDelete()
-                        })
-                    }
-                }
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
             }
         }
+    }
+    if (menuOpen) {
+        // A cloud song has to be on the phone before it can be changed, shared or sorted by artist.
+        val onPhone = cloud == null
+        MenuSheet(
+            song.title,
+            info?.artist ?: cloud?.label,
+            listOfNotNull(
+                if (onPhone) Choice(R.drawable.ic_share, R.string.share, action = onSend) else null,
+                if (onPhone) Choice(R.drawable.ic_cut, R.string.trim, action = onTrim) else null,
+                if (onPhone) null else onDownload?.let { Choice(R.drawable.ic_download_circle, R.string.download, action = it) },
+                Choice(R.drawable.ic_add_circle, R.string.add_to_playlist, action = onAdd),
+                onRemove?.let { Choice(R.drawable.ic_remove_circle, R.string.remove_from_playlist, action = it) },
+                Choice(R.drawable.ic_queue_add, R.string.queue_add, yellow = true, action = onQueue),
+                onOpenQueue?.let { Choice(R.drawable.ic_queue, R.string.queue_open, action = it) },
+                onArtist?.takeIf { onPhone }?.let { Choice(R.drawable.ic_artist, R.string.artist_open, action = it) },
+                onDelete?.let { Choice(R.drawable.ic_delete, R.string.delete_from_phone, danger = true, action = it) },
+            ),
+            onClose = { menuOpen = false },
+        ) { SongCover(info?.cover, Modifier.size(56.dp)) }
     }
 }
 
@@ -538,46 +553,5 @@ private fun Message(text: Int, action: Int? = null, onAction: () -> Unit = {}) {
     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
         if (action != null) Button(onClick = onAction) { Text(stringResource(action)) }
-    }
-}
-
-@Composable
-private fun SendDialog(songs: List<Song>, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val tooMany = songs.size > SendSongs.MOST
-    var failed by remember { mutableStateOf(false) }
-    val targets = remember(songs) { if (tooMany) emptyList() else SendSongs.targets(context, songs) }
-    fun send(target: SendTarget?) {
-        if (SendSongs.send(context, songs, target)) onClose() else failed = true
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
-        title = { Text(stringResource(R.string.send_to)) },
-        text = {
-            Column {
-                if (tooMany) {
-                    Text(stringResource(R.string.send_too_many, SendSongs.MOST))
-                } else {
-                    targets.forEach { SendLine(it.label, noteFor(it)?.let { note -> stringResource(note) }) { send(it) } }
-                    SendLine(stringResource(R.string.send_other), null) { send(null) }
-                }
-                if (failed) Text(stringResource(R.string.send_failed), color = MaterialTheme.colorScheme.error)
-            }
-        },
-    )
-}
-
-private fun noteFor(target: SendTarget): Int? = when (target) {
-    SendTarget.WHATSAPP, SendTarget.WHATSAPP_BUSINESS -> R.string.send_as_files
-    SendTarget.WHATSAPP_AUDIO, SendTarget.WHATSAPP_BUSINESS_AUDIO -> R.string.send_as_audio
-    else -> null
-}
-
-@Composable
-private fun SendLine(label: String, note: String?, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp)) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

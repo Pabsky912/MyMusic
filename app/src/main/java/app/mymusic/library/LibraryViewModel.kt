@@ -65,6 +65,9 @@ data class Deleting(
     val onPhone get() = kind == Kind.FOLDER || kind == Kind.SONG
 }
 
+/** A song on its way to one of your [playlists]. */
+class Filing(val song: Song, val playlists: List<Folder>)
+
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as HarmonyApp
     private val library = app.library
@@ -89,10 +92,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val deletion = SongDeletion(app, library)
     private val _deleting = MutableStateFlow<Deleting?>(null)
     val deleting = _deleting.asStateFlow()
-    private val _sending = MutableStateFlow<List<Song>?>(null)
-
-    /** Songs waiting for you to pick an app to send them to. */
-    val sending = _sending.asStateFlow()
+    private val _filing = MutableStateFlow<Filing?>(null)
+    val filing = _filing.asStateFlow()
 
     fun choose(folder: Uri) {
         try {
@@ -187,8 +188,32 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         return result
     }
 
-    fun send(songs: List<Song>?) {
-        _sending.value = songs
+    /** Asks which of your own playlists a song should go in. */
+    fun startFiling(song: Song) {
+        viewModelScope.launch {
+            _filing.value = Filing(song, withContext(Dispatchers.IO) { library.own.folders() }.map { it.copy(name = nameOf(it)) })
+        }
+    }
+
+    fun stopFiling() {
+        _filing.value = null
+    }
+
+    fun file(playlist: Folder) {
+        val song = _filing.value?.song ?: return
+        library.own.add(playlist.id, listOf(song))
+        _filing.value = null
+        summaries -= playlist.id
+        refresh()
+    }
+
+    fun fileInNew(name: String) = file(Folder(OwnLibraries.newId(), name).also(library.own::create))
+
+    fun openArtist(song: Song, onUnknown: () -> Unit) {
+        viewModelScope.launch {
+            val pages = withContext(Dispatchers.IO) { runCatching { library.artistOf(song) }.getOrNull() }
+            if (pages == null) onUnknown() else load(listOf(MusicLibrary.HOME) + pages)
+        }
     }
 
     fun edit(folder: Folder) {
