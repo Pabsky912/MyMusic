@@ -3,6 +3,7 @@ package app.mymusic.converter
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import androidx.annotation.RequiresApi
 import app.mymusic.library.SavedSongs
 import app.mymusic.library.Song
@@ -135,8 +136,15 @@ class Converter(private val context: Context) {
         update()
     }
 
+    /** Stops yt-dlp and whatever it started: ffmpeg, or the JavaScript helper for YouTube. */
     fun cancel(processId: String) {
+        val tree = ProcessTree()
+        val ytDlp = tree.find(processId)
+        // Paused first, so it can't start anything new while its helpers are being found.
+        ytDlp?.let { Process.sendSignal(it, SIGSTOP) }
+        val all = ytDlp?.let { tree.descendants(it) + it }.orEmpty()
         YoutubeDL.destroyProcessById(processId)
+        all.forEach(Process::killProcess)
     }
 
     @Throws(IOException::class)
@@ -196,6 +204,8 @@ class Converter(private val context: Context) {
     }
 
     companion object {
+        private const val SIGSTOP = 19
+
         internal fun classify(output: String): Problem {
             fun has(vararg phrases: String) = phrases.any { output.contains(it, ignoreCase = true) }
             return when {

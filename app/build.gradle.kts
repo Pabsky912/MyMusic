@@ -13,6 +13,7 @@ android {
         targetSdk = 36
         versionCode = 3
         versionName = "0.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // Phones are ARM. Build with -Pemulator for an x86_64 emulator.
             abiFilters += if (project.hasProperty("emulator")) listOf("x86_64")
@@ -61,4 +62,6 @@ dependencies {
     }
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }
