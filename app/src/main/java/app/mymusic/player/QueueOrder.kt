@@ -10,6 +10,9 @@ data class Arranged<T>(val before: List<T>, val current: T, val after: List<T>)
  * shuffled or not.
  */
 object QueueOrder {
+    /** The whole playlist from the song you tapped: on to the end, then round from the top. Songs waiting from before come first. */
+    fun <T> from(songs: List<T>, start: Int, waiting: List<T>): List<T> = listOf(songs[start]) + waiting + songs.drop(start + 1) + songs.take(start)
+
     /** How many songs you added are waiting right after the playing one. */
     fun <T> waiting(items: List<T>, current: Int, added: (T) -> Boolean): Int = items.drop(current + 1).takeWhile(added).size
 

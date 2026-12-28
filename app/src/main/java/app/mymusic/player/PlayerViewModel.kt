@@ -157,7 +157,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** After the last song it goes round to the first. */
     fun next() = withPlayer { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else if (it.mediaItemCount > 1) it.seekToDefaultPosition(0) }
 
-    fun previous() = withPlayer { it.seekToPrevious() }
+    /** Goes to the start of the song first. The song before the one you tapped is at the end of the queue. */
+    fun previous() = withPlayer {
+        if (!it.hasPreviousMediaItem() && it.mediaItemCount > 1 && it.currentPosition < it.maxSeekToPreviousPosition) it.seekToDefaultPosition(it.mediaItemCount - 1)
+        else it.seekToPrevious()
+    }
 
     fun seekTo(positionMs: Long) = withPlayer { it.seekTo(positionMs) }
 
@@ -178,8 +182,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val shuffled = shuffle ?: player.shuffleModeEnabled
         // The service shuffles when this is switched on, so it has to see the album's own order first.
         player.shuffleModeEnabled = false
-        val items = songs.map { item(it) }
-        player.setMediaItems(items.take(start + 1) + waiting + items.drop(start + 1), start, C.TIME_UNSET)
+        player.setMediaItems(QueueOrder.from(songs.map { item(it) }, start, waiting), 0, C.TIME_UNSET)
         if (shuffled) player.shuffleModeEnabled = true
         player.prepare()
         player.play()

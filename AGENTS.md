@@ -94,6 +94,11 @@ deleting the folder deletes it too, which the question says.
 comes first, so that saying no deletes nothing. Songs a folder only points at are kept. The same file can have two addresses
 (MediaStore and the picked folder), so `SongDeletion.placeOf` compares places instead.
 
+**Queue and shuffle.** `Shuffler` rearranges the player's own list when shuffle is switched on and `QueueOrder` works out the order;
+the player's built-in shuffle order is turned off, because it would put queued songs in random places. Songs the owner queued carry an
+"added" mark and stay right behind the playing one. Tapping a song queues its whole playlist: on to
+the end, then round from the top. `PlayerViewModel` sends albums unshuffled and then switches shuffle on.
+
 **Sharing.** WhatsApp renames anything it gets as audio to `AUD-…`, and showed `application/octet-stream` as "BIN". Songs
 for WhatsApp therefore go through `SongFileProvider` with labels like `application/x-mp3`. Other apps get the normal
 audio address.

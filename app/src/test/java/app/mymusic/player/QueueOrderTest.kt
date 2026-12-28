@@ -11,6 +11,14 @@ class QueueOrderTest {
     private fun Arranged<String>.all() = before + current + after
 
     @Test
+    fun `queues the whole playlist from the tapped song`() {
+        val album = listOf("a", "b", "c", "d")
+        assertEquals(listOf("c", "d", "a", "b"), QueueOrder.from(album, 2, emptyList()))
+        assertEquals(listOf("d", "X", "a", "b", "c"), QueueOrder.from(album, 3, listOf("X")))
+        assertEquals(album, QueueOrder.from(album, 0, emptyList()))
+    }
+
+    @Test
     fun `counts only added songs waiting right after the playing one`() {
         assertEquals(2, QueueOrder.waiting(listOf("A", "b", "C", "D", "e", "F"), 1, added))
         assertEquals(0, QueueOrder.waiting(listOf("a"), 0, added))

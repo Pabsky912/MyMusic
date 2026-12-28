@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.cloud.CloudViewModel
@@ -34,6 +35,7 @@ import app.mymusic.library.Song
 import app.mymusic.player.MiniPlayer
 import app.mymusic.player.NowPlaying
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.player.PlayerSheet
 import app.mymusic.player.QueueScreen
 import app.mymusic.songs.SongsScreen
 import app.mymusic.songs.SongsViewModel
@@ -75,6 +77,7 @@ fun AppScreen(
         if (sharedLinks > 0) {
             tab = Tab.CONVERT
             nowPlayingOpen = false
+            queueOpen = false
         }
     }
 
@@ -82,21 +85,14 @@ fun AppScreen(
         if (cloudReturns > 0) {
             tab = Tab.LIBRARY
             nowPlayingOpen = false
+            queueOpen = false
         }
     }
 
-    if (nowPlayingOpen && playing.songId != null) {
-        if (queueOpen) {
-            BackHandler { queueOpen = false }
-            QueueScreen(playing, player, onClose = { queueOpen = false })
-            return
-        }
-        BackHandler { nowPlayingOpen = false }
-        NowPlaying(playing, player, isFavourite = playing.songId in favourites, onFavourite = library::toggleFavourite, onQueue = { queueOpen = true }, onClose = { nowPlayingOpen = false })
-        return
-    }
-
+    val playerShown = nowPlayingOpen && playing.songId != null
+    // Screen readers shouldn't wander into what's behind the player.
     Scaffold(
+        if (playerShown) Modifier.clearAndSetSemantics { } else Modifier,
         bottomBar = {
             Column {
                 playing.failedTitle?.let {
@@ -131,6 +127,16 @@ fun AppScreen(
             Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, addToQueue, onDeleted = player::forget, modifier)
             Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, modifier)
+        }
+    }
+
+    if (playerShown) {
+        PlayerSheet(onClosed = { nowPlayingOpen = false }) { close ->
+            NowPlaying(playing, player, isFavourite = playing.songId in favourites, onFavourite = library::toggleFavourite, onQueue = { queueOpen = true }, onClose = close)
+        }
+        if (queueOpen) {
+            BackHandler { queueOpen = false }
+            QueueScreen(playing, player, onClose = { queueOpen = false })
         }
     }
 }

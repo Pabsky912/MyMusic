@@ -38,6 +38,10 @@ in the small player and in the full one.
 **Playlists you change.** Press and hold a song and choose **Remove from this playlist**. The file stays on the phone, and a
 button at the end of the list brings removed songs back.
 
+**Queue.** Slide a song to the right to add it to the queue. It plays after the current song and before the rest of the playlist.
+The queue button in the full player shows what's next, and lets you drag songs, take them out or jump to one. Swipe the full
+player down to go back to your playlist.
+
 **Deleting.** **Delete from phone**, in an open album, behind the pencil or in a song's menu, deletes the files after asking. It
 says if the songs are also used somewhere else. Android asks too if Harmony didn't save the song itself. Nothing is ever
 deleted from a cloud drive.
@@ -57,8 +61,8 @@ controls. Saved songs are in the phone's Files app under Internal storage › Mu
 4. **Covers, own libraries, Spotify playlists and trimming**: done, version 0.4.
 5. **Google Drive and OneDrive**: albums that stream or download, version 0.5. Not yet tried with real accounts.
 6. **Sending playlists straight to OneDrive.**
-7. **No double downloads, all songs in one list, favourites and deleting**: done, version 0.6.
-8. **Extras**: queue, sleep timer.
+7. **No double downloads, all songs in one list, favourites, queue and deleting**: done, version 0.6.
+8. **Extras**: sleep timer.
 
 ## Privacy and safety
 
