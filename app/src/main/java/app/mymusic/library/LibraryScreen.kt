@@ -250,11 +250,11 @@ fun LibraryScreen(
                         }
                         if (inside || !empty) {
                             wide("buttons") {
-                                PlayRow(playingHere, playing.shuffle, player::toggleShuffle, ::playHere, Modifier.padding(vertical = 8.dp)) {
+                                PlayRow(playingHere, playing.shuffle, player::toggleShuffle, ::playHere, Modifier.padding(vertical = 8.dp), canPlay = !empty) {
                                     if (!inside) AddButton(onNewLibrary = viewModel::newLibrary, onCloud = clouds::open)
                                     if (cloud != null) {
                                         IconButton(onClick = { download() }, enabled = !downloading.running) { Icon(painterResource(R.drawable.ic_download_circle), stringResource(R.string.download), Modifier.size(28.dp)) }
-                                    } else if (inside && !own) {
+                                    } else if (inside && !own && !empty) {
                                         Icon(painterResource(R.drawable.ic_downloaded), stringResource(R.string.on_this_phone), Modifier.padding(end = 4.dp).size(28.dp), tint = MaterialTheme.colorScheme.primary)
                                     }
                                     if (inside) PlaylistMenu(folder, nameOf(folder), describe(folder, summary), viewModel, canSend = cloud == null && !empty) {

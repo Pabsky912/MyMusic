@@ -233,7 +233,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             fileName = player.currentMediaItem?.mediaMetadata?.extras?.getString(FILE_NAME),
             title = metadata.title?.toString().orEmpty(),
             artist = metadata.artist?.toString(),
-            cover = metadata.artworkData,
+            // The player sends a new copy each time. Keeping the old one tells the screens that nothing changed.
+            cover = metadata.artworkData.let { new -> if (new != null && it.cover.contentEquals(new)) it.cover else new },
             playing = !Util.shouldShowPlayButton(player),
             durationMs = player.duration.coerceAtLeast(0),
             shuffle = player.shuffleModeEnabled,

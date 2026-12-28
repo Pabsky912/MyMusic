@@ -98,10 +98,12 @@ internal fun mainColor(cover: ImageBitmap): Color {
 
 /** Small actions on the left; shuffle and a round play button on the right. */
 @Composable
-fun PlayRow(playing: Boolean, shuffle: Boolean, onShuffle: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
+fun PlayRow(playing: Boolean, shuffle: Boolean, onShuffle: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier, /** False if there's nothing to play. */ canPlay: Boolean = true, actions: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { actions() }
-        ShuffleToggle(shuffle, onShuffle)
-        PlayButton(playing, onPlay, Modifier.padding(start = 8.dp))
+        if (canPlay) {
+            ShuffleToggle(shuffle, onShuffle)
+            PlayButton(playing, onPlay, Modifier.padding(start = 8.dp))
+        }
     }
 }

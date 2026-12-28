@@ -36,7 +36,7 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val paper = MaterialTheme.colorScheme.surface
     Row(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(paper.copy(alpha = 0.82f), paper.copy(alpha = 0.96f))))
+            .background(Brush.verticalGradient(listOf(paper.copy(alpha = 0.88f), paper.copy(alpha = 0.97f))))
             .navigationBarsPadding().height(52.dp).selectableGroup(),
     ) {
         Tab.entries.forEach { tab ->

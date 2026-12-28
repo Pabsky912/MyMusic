@@ -3,6 +3,7 @@ package app.mymusic.player
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,17 +78,25 @@ fun MiniPlayer(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Bool
                 IconButton(onClick = viewModel::playPause) { PlayPauseIcon(state.playing, Modifier.size(28.dp)) }
                 IconButton(onClick = viewModel::next) { Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next)) }
             }
-            var position by remember { mutableLongStateOf(0) }
-            LaunchedEffect(state.songId, state.playing) {
-                do {
-                    position = viewModel.positionMs
-                    delay(1_000)
-                } while (state.playing)
-            }
-            Box(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))) {
-                Box(Modifier.fillMaxWidth((position.toFloat() / state.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.onSurface))
-            }
+            ProgressLine(state, viewModel)
         }
+    }
+}
+
+/** On its own, so only this line is drawn again each second. */
+@Composable
+private fun ProgressLine(state: PlayerState, viewModel: PlayerViewModel) {
+    var position by remember { mutableLongStateOf(0) }
+    LaunchedEffect(state.songId, state.playing) {
+        do {
+            position = viewModel.positionMs
+            delay(1_000)
+        } while (state.playing)
+    }
+    val color = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(2.dp)) {
+        drawRect(color.copy(alpha = 0.16f))
+        drawRect(color, size = size.copy(width = size.width * (position.toFloat() / state.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)))
     }
 }
 
