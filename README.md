@@ -35,6 +35,9 @@ Search it, or show only one place or the songs that are on the phone twice. It c
 **Favourites and shuffle.** Tap the heart next to a song to add it to the Favourites album. Shuffle is next to Play all,
 in the small player and in the full one.
 
+**Playlists you change.** Press and hold a song and choose **Remove from this playlist**. The file stays on the phone, and a
+button at the end of the list brings removed songs back.
+
 **Deleting.** **Delete from phone**, in an open album, behind the pencil or in a song's menu, deletes the files after asking. It
 says if the songs are also used somewhere else. Android asks too if Harmony didn't save the song itself. Nothing is ever
 deleted from a cloud drive.

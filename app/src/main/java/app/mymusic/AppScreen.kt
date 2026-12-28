@@ -1,5 +1,6 @@
 package app.mymusic
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -28,9 +30,11 @@ import app.mymusic.converter.ConverterScreen
 import app.mymusic.converter.ConverterViewModel
 import app.mymusic.library.LibraryScreen
 import app.mymusic.library.LibraryViewModel
+import app.mymusic.library.Song
 import app.mymusic.player.MiniPlayer
 import app.mymusic.player.NowPlaying
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.player.QueueScreen
 import app.mymusic.songs.SongsScreen
 import app.mymusic.songs.SongsViewModel
 import app.mymusic.trimmer.TrimViewModel
@@ -59,6 +63,11 @@ fun AppScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val addToQueue = { song: Song ->
+        if (player.addToQueue(song)) Toast.makeText(context, R.string.queue_done, Toast.LENGTH_SHORT).show()
+    }
     val favourites by library.favourites.collectAsStateWithLifecycle()
     val playing by player.state.collectAsStateWithLifecycle()
 
@@ -77,8 +86,13 @@ fun AppScreen(
     }
 
     if (nowPlayingOpen && playing.songId != null) {
+        if (queueOpen) {
+            BackHandler { queueOpen = false }
+            QueueScreen(playing, player, onClose = { queueOpen = false })
+            return
+        }
         BackHandler { nowPlayingOpen = false }
-        NowPlaying(playing, player, isFavourite = playing.songId in favourites, onFavourite = library::toggleFavourite, onClose = { nowPlayingOpen = false })
+        NowPlaying(playing, player, isFavourite = playing.songId in favourites, onFavourite = library::toggleFavourite, onQueue = { queueOpen = true }, onClose = { nowPlayingOpen = false })
         return
     }
 
@@ -114,8 +128,8 @@ fun AppScreen(
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, onDeleted = player::forget, modifier)
-            Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, addToQueue, onDeleted = player::forget, modifier)
+            Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
         }
     }

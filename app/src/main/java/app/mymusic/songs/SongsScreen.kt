@@ -30,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -44,6 +47,7 @@ import app.mymusic.library.LibraryViewModel
 import app.mymusic.library.ShuffleButton
 import app.mymusic.library.Song
 import app.mymusic.library.SongCover
+import app.mymusic.library.SwipeToQueue
 
 /** Every song on the phone and in your cloud drives, once each, with where it is. */
 @Composable
@@ -54,6 +58,7 @@ fun SongsScreen(
     playingId: String?,
     onPlay: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
+    onQueue: (Song) -> Unit,
     /** Something in the Library tab needs you, such as signing in. */
     onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
@@ -71,6 +76,7 @@ fun SongsScreen(
 
     val list = shown
     val songs = list?.songs.orEmpty()
+    val addToQueue = stringResource(R.string.queue_add)
     fun files() = songs.map { it.best.song }
     LazyColumn(modifier.fillMaxSize()) {
         item(key = "top") {
@@ -129,40 +135,49 @@ fun SongsScreen(
             }
         }
         itemsIndexed(songs, key = { _, song -> song.best.song.uri.toString() }) { index, song ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onPlay(files(), index) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val file = song.best.song
-                if (song.best.cloud == null) {
-                    val info by produceState(library.songInfo.remembered(file), file) { value = library.songInfo.read(file) }
-                    SongCover(info?.cover, Modifier.size(48.dp))
-                } else {
-                    // Fetching a cover for every song in a drive would use a lot of data.
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_cloud), null, tint = MaterialTheme.colorScheme.primary)
+            SwipeToQueue({ onQueue(song.best.song) }) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPlay(files(), index) }
+                        .semantics {
+                            customActions = listOf(CustomAccessibilityAction(addToQueue) {
+                                onQueue(song.best.song)
+                                true
+                            })
+                        }
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val file = song.best.song
+                    if (song.best.cloud == null) {
+                        val info by produceState(library.songInfo.remembered(file), file) { value = library.songInfo.read(file) }
+                        SongCover(info?.cover, Modifier.size(48.dp))
+                    } else {
+                        // Fetching a cover for every song in a drive would use a lot of data.
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_cloud), null, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
+                    Column(Modifier.weight(1f)) {
+                        val playing = song.copies.any { it.song.uri.toString() == playingId }
+                        Text(
+                            file.title,
+                            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        song.artist?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+                        Text(
+                            placesOf(song),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FavouriteButton(file, file.uri.toString() in favourites, library::toggleFavourite)
                 }
-                Column(Modifier.weight(1f)) {
-                    val playing = song.copies.any { it.song.uri.toString() == playingId }
-                    Text(
-                        file.title,
-                        color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    song.artist?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
-                    Text(
-                        placesOf(song),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                FavouriteButton(file, file.uri.toString() in favourites, library::toggleFavourite)
             }
         }
     }

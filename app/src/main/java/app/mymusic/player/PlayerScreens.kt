@@ -76,7 +76,7 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onShuffle: () -> Unit, on
 }
 
 @Composable
-fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Boolean, onFavourite: (Song) -> Unit, onClose: () -> Unit) {
+fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Boolean, onFavourite: (Song) -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
@@ -85,7 +85,10 @@ fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Bool
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                state.song?.let { FavouriteButton(it, isFavourite, onFavourite) }
+                Row {
+                    IconButton(onClick = onQueue) { Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.queue)) }
+                    state.song?.let { FavouriteButton(it, isFavourite, onFavourite) }
+                }
             }
             // The cover takes the space that's left, so the buttons always fit on small screens.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {

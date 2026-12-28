@@ -51,6 +51,7 @@ fun DeleteDialog(state: Deleting, viewModel: LibraryViewModel, onDeleted: (Set<S
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text)
                 if (!done && state.alsoIn.isNotEmpty()) Text(stringResource(R.string.delete_also_in, state.alsoIn.joinToString(", ")))
+                if (!done && plan != null && plan.hidden > 0) Text(pluralStringResource(R.plurals.delete_hidden, plan.hidden, plan.hidden))
                 if (state.running || (plan == null && state.onPhone)) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },

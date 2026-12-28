@@ -37,6 +37,7 @@ class OwnedSongsTest {
         created.forEach { context.contentResolver.delete(it.uri, null, null) }
         library.own.delete(own)
         listOf(ALBUM, OTHER).forEach(library.links::clear)
+        library.removed.clear(folder(ALBUM).id)
     }
 
     /** Half a second of silence, so the phone can read a length. */
@@ -93,6 +94,21 @@ class OwnedSongsTest {
         assertFalse(ALBUM in library.contents(MusicLibrary.SAVED).folders.map { it.name })
         if (android.os.Build.VERSION.SDK_INT >= 30) assertFalse(deletion.folderStays(album))
         assertTrue(context.contentResolver.openInputStream(elsewhere.uri)!!.use { it.read() } >= 0)
+    }
+
+    @Test
+    fun removesASongFromAPlaylistButKeepsItsFile() {
+        val songs = listOf(save("Test one.wav", ALBUM), save("Test two.wav", ALBUM))
+        val album = folder(ALBUM)
+        library.removed.add(album.id, songs[0])
+        val shown = library.contents(album)
+        assertEquals(listOf(songs[1]), shown.songs)
+        assertEquals(1, shown.removed)
+        assertEquals(listOf(songs[1]), library.songsUnder(album))
+        assertTrue(SavedSongs(context).exists(songs[0].uri))
+        assertEquals("Deleting the album says it goes too", 1, deletion.plan(album).hidden)
+        library.removed.clear(album.id)
+        assertEquals(songs, library.contents(album).songs)
     }
 
     @Test

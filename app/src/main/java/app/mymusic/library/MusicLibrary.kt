@@ -17,7 +17,7 @@ data class Song(val uri: Uri, val fileName: String) {
     val title get() = fileName.substringBeforeLast('.')
 }
 
-data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
+data class FolderContents(val folders: List<Folder>, val songs: List<Song>, /** How many songs you took out. */ val removed: Int = 0)
 
 /** A song on the phone and the name of its folder. */
 data class PhoneFile(val song: Song, val folder: String)
@@ -32,6 +32,7 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     val own = OwnLibraries(context)
     val order = SongOrder(context)
     val links = LinkedSongs(context)
+    val removed = RemovedSongs(context)
     private val favourites = Folder(OwnLibraries.FAVOURITES, context.getString(R.string.favourites))
 
     val hasChosenFolder get() = tree != null
@@ -51,7 +52,11 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     @Throws(IOException::class)
     fun contents(folder: Folder): FolderContents = ordered(folder, read(folder))
 
-    private fun ordered(folder: Folder, contents: FolderContents) = contents.copy(songs = order.apply(folder.id, contents.songs))
+    private fun ordered(folder: Folder, contents: FolderContents): FolderContents {
+        val gone = removed.from(folder.id)
+        val songs = if (gone.isEmpty()) contents.songs else contents.songs.filter { it.uri.toString() !in gone }
+        return contents.copy(songs = order.apply(folder.id, songs), removed = contents.songs.size - songs.size)
+    }
 
     private fun read(folder: Folder): FolderContents = when (folder) {
         HOME -> {
@@ -132,7 +137,7 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     @Throws(IOException::class)
     fun allSongs(): List<Song> {
         val top = onPhone()
-        return top.folders.flatMap(::songsUnder) + top.songs + clouds.rememberedSongs()
+        return top.folders.flatMap { songsUnder(it, alsoRemoved = true) } + top.songs + clouds.rememberedSongs()
     }
 
     private fun onPhone(): FolderContents {
@@ -166,12 +171,12 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
 
     /** Every song in [folder] and the folders inside it, in the order they're shown. */
     @Throws(IOException::class)
-    fun songsUnder(folder: Folder): List<Song> {
+    fun songsUnder(folder: Folder, alsoRemoved: Boolean = false): List<Song> {
         val seen = mutableSetOf<String>()
         fun inside(folder: Folder): List<Song> {
             // Google Drive's shortcuts can lead back to a folder further up.
             if (!seen.add(folder.id)) return emptyList()
-            val contents = contents(folder)
+            val contents = if (alsoRemoved) read(folder) else contents(folder)
             return contents.folders.flatMap(::inside) + contents.songs
         }
         // Your own libraries repeat songs that are in folders too.

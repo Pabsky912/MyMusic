@@ -87,6 +87,9 @@ phone count as owned.
 
 **Favourites** are an own library with a fixed id, `mymusic:own/favourites`, that can't be deleted.
 
+**Removing from a playlist.** `RemovedSongs` only hides a song in one folder. The file stays, so the Songs tab still lists it, and
+deleting the folder deletes it too, which the question says.
+
 **Deleting.** Harmony may delete files it saved. For others, Android 11+ shows its own question (`createDeleteRequest`), which
 comes first, so that saying no deletes nothing. Songs a folder only points at are kept. The same file can have two addresses
 (MediaStore and the picked folder), so `SongDeletion.placeOf` compares places instead.

@@ -18,7 +18,7 @@ import java.io.IOException
  * What deleting would do. [songs] are the files that go. [alsoIn] are other folders and libraries that show some of them,
  * and [mentions] are the songs as those know them.
  */
-data class DeletePlan(val songs: List<Song>, val alsoIn: List<Folder> = emptyList(), val mentions: List<Song> = emptyList())
+data class DeletePlan(val songs: List<Song>, val alsoIn: List<Folder> = emptyList(), val mentions: List<Song> = emptyList(), /** How many of [songs] you had taken out of the folder. */ val hidden: Int = 0)
 
 /** Deletes songs from the phone, only after you've said yes. Cloud drives are never touched. */
 class SongDeletion(private val context: Context, private val library: MusicLibrary) {
@@ -47,7 +47,8 @@ class SongDeletion(private val context: Context, private val library: MusicLibra
         val addresses = songs.map { it.uri }.toSet()
         val mentions = library.mentions().filter { (folder, _) -> inside == null || !isInside(folder.id, inside) }
             .mapValues { (_, listed) -> listed.filter { it.uri in addresses || placeOf(it.uri) in places } }.filterValues { it.isNotEmpty() }
-        return DeletePlan(songs, mentions.keys.toList(), mentions.values.flatten().distinctBy { it.uri })
+        val removed = if (inside == null) emptySet() else library.removed.folderIds.filter { isInside(it, inside) }.flatMap(library.removed::from).toSet()
+        return DeletePlan(songs, mentions.keys.toList(), mentions.values.flatten().distinctBy { it.uri }, songs.count { it.uri.toString() in removed })
     }
 
     /**

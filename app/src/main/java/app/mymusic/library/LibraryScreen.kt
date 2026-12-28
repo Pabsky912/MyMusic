@@ -80,6 +80,7 @@ fun LibraryScreen(
     playingId: String?,
     onPlay: (songs: List<Song>, start: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
+    onQueue: (Song) -> Unit,
     /** Songs that are gone, so they can leave the player's queue. */
     onDeleted: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
@@ -242,12 +243,18 @@ fun LibraryScreen(
                         favourite = song.uri.toString() in favourites,
                         onFavourite = viewModel::toggleFavourite,
                         onPlay = { onPlay(contents.songs, index) },
+                        onQueue = { onQueue(song) },
                         onTrim = { trimmer.open(song, folder) },
                         onSend = { viewModel.send(listOf(song)) },
                         onDownload = if (downloading.running) null else ({ download(song) }),
-                        onRemove = if (own) ({ viewModel.removeFromOwn(folder, song) }) else null,
+                        onRemove = if (inside) ({ viewModel.takeOut(folder, song) }) else null,
                         onDelete = if (viewModel.canDelete(song)) ({ viewModel.askToDelete(song) }) else null,
                     )
+                }
+                if (inside && contents.removed > 0) {
+                    wide("removed") {
+                        TextButton(onClick = { viewModel.bringBack(folder) }) { Text(pluralStringResource(R.plurals.bring_back, contents.removed, contents.removed)) }
+                    }
                 }
             }
         }
@@ -389,6 +396,7 @@ private fun SongRow(
     favourite: Boolean,
     onFavourite: (Song) -> Unit,
     onPlay: () -> Unit,
+    onQueue: () -> Unit,
     onTrim: () -> Unit,
     onSend: () -> Unit,
     onDownload: (() -> Unit)?,
@@ -398,65 +406,71 @@ private fun SongRow(
     var menuOpen by remember { mutableStateOf(false) }
     val cloud = Clouds.cloudOf(song.uri)
     val info by produceState(reader.remembered(song), song) { value = reader.read(song) }
-    Row(
-        Modifier.fillMaxWidth()
-            .combinedClickable(onLongClickLabel = stringResource(R.string.more), onLongClick = { menuOpen = true }, onClick = onPlay)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SongCover(info?.cover, Modifier.size(52.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                song.title,
-                color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            listOfNotNull(info?.artist, cloud?.label).joinToString(" · ").ifEmpty { null }?.let {
+    SwipeToQueue(onQueue) {
+        Row(
+            Modifier.fillMaxWidth()
+                .combinedClickable(onLongClickLabel = stringResource(R.string.more), onLongClick = { menuOpen = true }, onClick = onPlay)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SongCover(info?.cover, Modifier.size(52.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    it,
+                    song.title,
+                    color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-            }
-        }
-        FavouriteButton(song, favourite, onFavourite)
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
-            }
-            DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                if (cloud != null) {
-                    // A cloud song has to be on the phone before it can be changed or sent.
-                    DropdownMenuItem(text = { Text(stringResource(R.string.download)) }, enabled = onDownload != null, onClick = {
-                        menuOpen = false
-                        onDownload?.invoke()
-                    })
-                } else {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
-                        menuOpen = false
-                        onTrim()
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
-                        menuOpen = false
-                        onSend()
-                    })
+                listOfNotNull(info?.artist, cloud?.label).joinToString(" · ").ifEmpty { null }?.let {
+                    Text(
+                        it,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                if (onRemove != null) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_library)) }, onClick = {
-                        menuOpen = false
-                        onRemove()
-                    })
+            }
+            FavouriteButton(song, favourite, onFavourite)
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
                 }
-                if (onDelete != null) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_phone), color = MaterialTheme.colorScheme.error) }, onClick = {
+                DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.queue_add)) }, onClick = {
                         menuOpen = false
-                        onDelete()
+                        onQueue()
                     })
+                    if (cloud != null) {
+                        // A cloud song has to be on the phone before it can be changed or sent.
+                        DropdownMenuItem(text = { Text(stringResource(R.string.download)) }, enabled = onDownload != null, onClick = {
+                            menuOpen = false
+                            onDownload?.invoke()
+                        })
+                    } else {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
+                            menuOpen = false
+                            onTrim()
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
+                            menuOpen = false
+                            onSend()
+                        })
+                    }
+                    if (onRemove != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
+                            menuOpen = false
+                            onRemove()
+                        })
+                    }
+                    if (onDelete != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_phone), color = MaterialTheme.colorScheme.error) }, onClick = {
+                            menuOpen = false
+                            onDelete()
+                        })
+                    }
                 }
             }
         }

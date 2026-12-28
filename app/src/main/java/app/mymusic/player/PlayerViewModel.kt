@@ -39,15 +39,33 @@ data class PlayerState(
 }
 
 /** Connects the screens to [PlayerService]. */
+private const val FILE_NAME = "fileName"
+private const val ADDED = "added"
+
+/** A song you put in the queue yourself, rather than part of the album being played. */
+internal val MediaItem.isAdded get() = mediaMetadata.extras?.getBoolean(ADDED) == true
+
+/** [key] tells apart copies of one song in the queue. */
+data class QueueItem(val key: String, val song: Song, val added: Boolean)
+
+data class QueueState(val items: List<QueueItem> = emptyList(), val current: Int = 0) {
+    val next get() = items.drop(current + 1)
+}
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(PlayerState())
     val state = _state.asStateFlow()
+    private val _queue = MutableStateFlow(QueueState())
+    val queue = _queue.asStateFlow()
 
     private val connection = MediaController.Builder(app, SessionToken(app, ComponentName(app, PlayerService::class.java))).buildAsync()
     private var controller: MediaController? = null
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = show(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            show(player)
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) _queue.value = queueOf(player)
+        }
 
         override fun onPlayerError(error: PlaybackException) {
             _state.update { it.copy(failedTitle = it.title) }
@@ -59,6 +77,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             controller = runCatching { connection.get() }.getOrNull()?.also {
                 it.addListener(listener)
                 show(it)
+                _queue.value = queueOf(it)
             }
         }, ContextCompat.getMainExecutor(app))
     }
@@ -80,6 +99,61 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         for (index in player.mediaItemCount - 1 downTo 0) if (player.getMediaItemAt(index).mediaId in songs) player.removeMediaItem(index)
     }
 
+    /**
+     * Plays a song after the current one and any others you added, before the rest of the album.
+     * Returns false if nothing was playing, so it starts straight away.
+     */
+    fun addToQueue(song: Song): Boolean {
+        val player = controller ?: return false
+        if (player.mediaItemCount == 0) {
+            play(listOf(song), 0)
+            return false
+        }
+        val now = player.currentMediaItemIndex
+        player.addMediaItem(now + 1 + waiting(player).size, item(song, added = true))
+        return true
+    }
+
+    private fun waiting(player: Player): List<MediaItem> =
+        (player.currentMediaItemIndex + 1 until player.mediaItemCount).asSequence().map(player::getMediaItemAt).takeWhile { it.isAdded }.toList()
+
+    private fun queueOf(player: Player): QueueState {
+        val seen = HashMap<String, Int>()
+        val items = List(player.mediaItemCount) { index ->
+            val item = player.getMediaItemAt(index)
+            val copy = seen.merge(item.mediaId, 1, Int::plus)
+            QueueItem("$copy ${item.mediaId}", Song(Uri.parse(item.mediaId), item.mediaMetadata.extras?.getString(FILE_NAME) ?: item.mediaMetadata.title.toString()), item.isAdded)
+        }
+        return QueueState(items, player.currentMediaItemIndex)
+    }
+
+    /** Runs [action] with a song's place, unless it has left the queue in the meantime. */
+    private fun withPlace(key: String, action: (MediaController, List<QueueItem>, Int) -> Unit) = withPlayer { player ->
+        val items = queueOf(player).items
+        val place = items.indexOfFirst { it.key == key }
+        if (place >= 0) action(player, items, place)
+    }
+
+    fun jumpTo(key: String) = withPlace(key) { player, _, place ->
+        player.seekToDefaultPosition(place)
+        player.prepare()
+        player.play()
+    }
+
+    fun removeFromQueue(key: String) = withPlace(key) { player, _, place -> player.removeMediaItem(place) }
+
+    /** Moves a song behind [before], or behind the playing song if that's null. */
+    fun moveAfter(key: String, before: String?) = withPlace(key) { player, items, place ->
+        val target = items.indexOfFirst { it.key == before }.takeIf { it >= 0 } ?: player.currentMediaItemIndex
+        val end = if (place < target) target else target + 1
+        if (end != place) player.moveMediaItem(place, end)
+    }
+
+    /** Takes out songs you added that haven't played yet. */
+    fun clearAdded() = withPlayer { player ->
+        for (index in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) if (player.getMediaItemAt(index).isAdded) player.removeMediaItem(index)
+    }
+
     fun next() = withPlayer { it.seekToNext() }
 
     fun previous() = withPlayer { it.seekToPrevious() }
@@ -98,16 +172,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun start(songs: List<Song>, start: Int, shuffle: Boolean?) = withPlayer { player ->
         _state.update { it.copy(failedTitle = null) }
-        shuffle?.let { player.shuffleModeEnabled = it }
-        player.setMediaItems(songs.map(::item), start, C.TIME_UNSET)
+        // Songs you added still come next.
+        val waiting = waiting(player)
+        val shuffled = shuffle ?: player.shuffleModeEnabled
+        // The service shuffles when this is switched on, so it has to see the album's own order first.
+        player.shuffleModeEnabled = false
+        val items = songs.map { item(it) }
+        player.setMediaItems(items.take(start + 1) + waiting + items.drop(start + 1), start, C.TIME_UNSET)
+        if (shuffled) player.shuffleModeEnabled = true
         player.prepare()
         player.play()
     }
 
-    private fun item(song: Song) = MediaItem.Builder()
+    private fun item(song: Song, added: Boolean = false) = MediaItem.Builder()
         .setMediaId(song.uri.toString())
         // Artist and cover are read from the file when it plays.
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setExtras(Bundle().apply { putString(FILE_NAME, song.fileName) }).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setExtras(Bundle().apply {
+            putString(FILE_NAME, song.fileName)
+            putBoolean(ADDED, added)
+        }).build())
         .build()
 
     private fun withPlayer(action: (MediaController) -> Unit) {
@@ -131,8 +214,4 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() = MediaController.releaseFuture(connection)
-
-    private companion object {
-        const val FILE_NAME = "fileName"
-    }
 }

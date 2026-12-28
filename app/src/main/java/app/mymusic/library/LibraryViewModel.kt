@@ -233,7 +233,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val folder = inside.last()
         // Songs in one of your own libraries go to a folder named after it.
         val path = CloudSource.pathOf(inside.map { it.name })
-        downloads.start { if (song == null) app.cloudSource.list(folder, path) else Playlist(song.title, listOf(CloudSource.entry(song, path))) }
+        downloads.start { if (song == null) app.cloudSource.list(folder, path).let { all ->
+            // Not the ones you took out.
+            val gone = library.removed.folderIds.filter(Clouds::isCloud).flatMap(library.removed::from).toSet()
+            all.copy(songs = all.songs.filter { it.id !in gone })
+        } else Playlist(song.title, listOf(CloudSource.entry(song, path))) }
     }
 
     /** Downloads songs that were left out because they seemed to be on the phone already. */
@@ -319,6 +323,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             if (folder != null && left.isEmpty()) {
                 looks.all.value.keys.filter { SongDeletion.isInside(it, folder) }.forEach(looks::remove)
                 library.order.folderIds.filter { SongDeletion.isInside(it, folder) }.forEach(library.order::clear)
+                library.removed.folderIds.filter { SongDeletion.isInside(it, folder) }.forEach(library.removed::clear)
                 _editing.value = null
             }
             _deleting.value = if (left.isEmpty() && !stays) null else asked.copy(running = false, left = left.size, folderStays = stays)
@@ -336,6 +341,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
         looks.remove(folder.id)
         library.order.clear(folder.id)
+        library.removed.clear(folder.id)
         _editing.value = null
         load(_state.value.path.filter { it.id != folder.id })
     }
@@ -385,8 +391,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         refresh()
     }
 
-    fun removeFromOwn(folder: Folder, song: Song) {
-        library.own.remove(folder.id, song)
+    /** Takes a song out of the open folder. The file stays. */
+    fun takeOut(folder: Folder, song: Song) {
+        if (OwnLibraries.isOwn(folder.id)) library.own.remove(folder.id, song) else library.removed.add(folder.id, song)
+        summaries -= folder.id
+        refresh()
+    }
+
+    fun bringBack(folder: Folder) {
+        library.removed.clear(folder.id)
         summaries -= folder.id
         refresh()
     }
