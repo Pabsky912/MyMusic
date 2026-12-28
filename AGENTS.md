@@ -93,3 +93,15 @@ You need JDK 17 or newer and the Android SDK (see `compileSdk` in `app/build.gra
    whole folders with their layout. The owner chose sign-in over picking single files. It needs an app registration
    with Microsoft and Google that only the owner can make.
 2. Sending finished playlists straight to OneDrive.
+
+What the official pages said in December 2026:
+
+- **Google:** a project in "Personal" mode (`console.cloud.google.com/auth/overview/personal`) only works for the account
+  that made it, and needs no app review, shows no warning and has no 7-day limit. The mode can't be changed later.
+  Android apps can't use custom-scheme redirects; use `AuthorizationClient`, with an Android client for `app.mymusic` and
+  the signing key's SHA-1. Reading existing folders needs the `drive.readonly` scope. Downloads accept `Range`.
+- **Microsoft:** registering an app needs an Azure account with an active subscription (a free one will do). Choose
+  "Personal accounts only". Reading needs `Files.Read`. `Range` works on `@microsoft.graph.downloadUrl`, not on `/content`.
+
+The signing key isn't in this repository, and must never be: it's public. The owner has a copy. Without it, a new version
+can't install over the old one.
