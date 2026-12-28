@@ -3,7 +3,9 @@
     <string name="converter_title">YouTube to MP3</string>
     <string name="link_label">YouTube link</string>
     <string name="paste">Paste</string>
-    <string name="convert">Convert to MP3</string>
+    <string name="convert">Convert</string>
+    <string name="format_mp3">MP3</string>
+    <string name="format_m4a">M4A (fastest)</string>
     <string name="cancel">Cancel</string>
     <string name="save_to">Save to…</string>
     <string name="save_hint">Choose a folder on your phone, or a cloud drive if it appears in the list.</string>
@@ -12,7 +14,7 @@
     <string name="step_preparing">Getting ready…</string>
     <string name="step_updating">Updating the converter…</string>
     <string name="step_downloading">Downloading…</string>
-    <string name="step_converting">Making the MP3…</string>
+    <string name="step_converting">Converting…</string>
     <string name="step_saving">Saving…</string>
     <string name="saved">Saved “%1$s”</string>
     <string name="privacy_note">No account, ads or tracking. MyMusic contacts YouTube for the song and GitHub for converter updates. Both can see your internet address, as with any website.</string>

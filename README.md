@@ -5,7 +5,7 @@ A private music app for Android, for personal use. No account, ads or tracking.
 ## What works now
 
 **YouTube to MP3.** Paste a link, or tap Share > MyMusic in the YouTube app. The phone downloads the
-sound, makes an MP3 with title and cover art, then asks where to save it using Android's own save screen.
+sound, makes an MP3 (or keeps the original M4A, which is faster) with title and cover art, then asks where to save it using Android's own save screen.
 
 ## Roadmap
 

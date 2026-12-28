@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,7 +43,8 @@ fun ConverterScreen(viewModel: ConverterViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Android's own save screen: it lists phone folders and any cloud apps that support it,
     // so MyMusic needs no storage permission and no access to your drives.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mpeg")) { uri ->
+    val mimeType = AudioFormat.entries.firstOrNull { it.extension == state.song?.extension }?.mimeType ?: "audio/*"
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
         uri?.let(viewModel::save)
     }
     Scaffold { padding ->
@@ -56,7 +58,7 @@ fun ConverterScreen(viewModel: ConverterViewModel) {
             when {
                 state.busy -> Working(state, viewModel::cancel)
                 song != null -> Ready(song, onSave = { picker.launch(song.name) }, onDiscard = viewModel::discard)
-                else -> LinkForm(state.link, viewModel::onLinkChanged, viewModel::convert)
+                else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert)
             }
 
             state.savedName?.let {
@@ -74,12 +76,17 @@ fun ConverterScreen(viewModel: ConverterViewModel) {
 }
 
 @Composable
-private fun LinkForm(link: String, onLinkChanged: (String) -> Unit, onConvert: () -> Unit) {
+private fun LinkForm(
+    state: ConverterState,
+    onLinkChanged: (String) -> Unit,
+    onFormatChanged: (AudioFormat) -> Unit,
+    onConvert: () -> Unit,
+) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     OutlinedTextField(
-        value = link,
+        value = state.link,
         onValueChange = onLinkChanged,
         label = { Text(stringResource(R.string.link_label)) },
         singleLine = true,
@@ -96,7 +103,19 @@ private fun LinkForm(link: String, onLinkChanged: (String) -> Unit, onConvert: (
         keyboardActions = KeyboardActions(onGo = { onConvert() }),
         modifier = Modifier.fillMaxWidth(),
     )
-    Button(onClick = onConvert, enabled = link.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilterChip(
+            selected = state.format == AudioFormat.MP3,
+            onClick = { onFormatChanged(AudioFormat.MP3) },
+            label = { Text(stringResource(R.string.format_mp3)) },
+        )
+        FilterChip(
+            selected = state.format == AudioFormat.M4A,
+            onClick = { onFormatChanged(AudioFormat.M4A) },
+            label = { Text(stringResource(R.string.format_m4a)) },
+        )
+    }
+    Button(onClick = onConvert, enabled = state.link.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.convert))
     }
 }

@@ -26,6 +26,8 @@ class EngineUpdater(context: Context) {
     fun isDue(now: Long = System.currentTimeMillis()): Boolean =
         now - prefs.getLong(LAST_CHECK, 0) !in 0..CHECK_INTERVAL
 
+    fun neverUpdated(): Boolean = !prefs.contains(LAST_CHECK)
+
     /** Returns true if a different version was installed. */
     @Throws(IOException::class)
     fun update(): Boolean {

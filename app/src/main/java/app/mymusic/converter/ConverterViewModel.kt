@@ -16,6 +16,7 @@ import java.util.UUID
 
 data class ConverterState(
     val link: String = "",
+    val format: AudioFormat = AudioFormat.MP3,
     val step: Step? = null,
     val progress: Float? = null,
     val song: File? = null,
@@ -33,6 +34,14 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var currentJob: String? = null
 
+    init {
+        // Get the slow first-time unpacking out of the way while you paste a link.
+        // If it fails, convert() tries again and reports the problem.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { converter.prepare() } }
+    }
+
+    fun onFormatChanged(format: AudioFormat) = _state.update { it.copy(format = format) }
+
     fun onLinkChanged(link: String) = _state.update { it.copy(link = link, problem = null, problemDetail = null, savedName = null) }
 
     /** A link shared from another app is filled in, never started: you decide when to convert. */
@@ -42,6 +51,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun convert() {
         if (_state.value.busy) return
+        val format = _state.value.format
         val link = YouTubeLink.parse(_state.value.link)
         if (link == null) {
             _state.update { it.copy(problem = Problem.BAD_LINK, problemDetail = null) }
@@ -49,10 +59,10 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
         }
         val job = UUID.randomUUID().toString()
         currentJob = job
-        _state.update { ConverterState(link = it.link, step = Step.PREPARING) }
+        _state.update { ConverterState(link = it.link, format = format, step = Step.PREPARING) }
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                converter.convert(link, job, isCancelled = { currentJob != job }) { step, progress ->
+                converter.convert(link, format, job, isCancelled = { currentJob != job }) { step, progress ->
                     _state.update { if (currentJob == job) it.copy(step = step, progress = progress) else it }
                 }
             }
@@ -61,13 +71,14 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { old ->
                 val error = result.exceptionOrNull()
                 when {
-                    cancelled || error is YoutubeDL.CanceledException -> ConverterState(link = old.link)
+                    cancelled || error is YoutubeDL.CanceledException -> ConverterState(link = old.link, format = format)
                     error is ConversionException ->
-                        ConverterState(link = old.link, problem = error.problem, problemDetail = error.detail)
-                    error != null -> ConverterState(link = old.link, problem = Problem.UNKNOWN, problemDetail = error.message)
-                    else -> ConverterState(song = result.getOrThrow())
+                        ConverterState(link = old.link, format = format, problem = error.problem, problemDetail = error.detail)
+                    error != null -> ConverterState(link = old.link, format = format, problem = Problem.UNKNOWN, problemDetail = error.message)
+                    else -> ConverterState(format = format, song = result.getOrThrow())
                 }
             }
+            if (result.isSuccess) converter.updateIfDue()
         }
     }
 
@@ -85,7 +96,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching { converter.save(song, destination) }
             if (result.isSuccess) converter.discard()
             _state.update {
-                if (result.isSuccess) ConverterState(savedName = song.nameWithoutExtension)
+                if (result.isSuccess) ConverterState(format = it.format, savedName = song.nameWithoutExtension)
                 else it.copy(step = null, problem = Problem.SAVE, problemDetail = result.exceptionOrNull()?.message)
             }
         }
@@ -93,7 +104,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun discard() {
         converter.discard()
-        _state.value = ConverterState()
+        _state.update { ConverterState(format = it.format) }
     }
 
     override fun onCleared() {
