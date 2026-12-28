@@ -35,6 +35,10 @@ Search it, or show only one place or the songs that are on the phone twice. It c
 **Favourites and artists.** Tap the heart next to a song to add it to the Favourites album. The Artists album has a page for each
 artist, worked out from song files and titles; no files are moved.
 
+**With the screen off.** Converting, searching and downloading carry on with the screen off or in other apps, with a notification
+that shows how far they are. With **Download without asking**, songs from a Spotify list download as soon as they're found if
+Harmony is sure about them; the others wait for you. Android allows six hours of this a day.
+
 **Light or dark.** Harmony follows the phone, unless you choose with the button at the top of the Library.
 
 **Playing.** Tap a song to play it and queue the rest of its playlist: on to the end, then round from the top, or shuffled if

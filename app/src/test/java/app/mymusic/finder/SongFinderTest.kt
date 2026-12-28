@@ -2,6 +2,7 @@ package app.mymusic.finder
 
 import app.mymusic.converter.ConversionException
 import app.mymusic.converter.Converter
+import app.mymusic.converter.Playlist
 import app.mymusic.converter.Problem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +147,31 @@ class SongFinderTest {
         assertEquals("My list", playlist.title)
         assertEquals(28, playlist.songs.size)
         assertEquals("Song 2", playlist.songs.first().track?.title)
+    }
+
+    @Test
+    fun `downloads sure songs without waiting if you switched that on`() = runBlocking {
+        val finder = SongFinder(Fake(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val sent = mutableListOf<Playlist>()
+        var searchEnded = false
+        suspend fun search(free: Boolean) {
+            finder.start("Band - Song 1\nBand - Missing\nBand - Song 3", "My list") {
+                searchEnded = !finder.state.value.running
+                sent += it
+                free
+            }
+            withTimeout(10_000) { finder.state.first { !it.running } }
+        }
+        search(free = true)
+        assertEquals("My list", sent.single().title)
+        assertEquals(listOf("Song 1", "Song 3"), sent.single().songs.map { it.track?.title })
+        assertFalse("Otherwise the phone could fall asleep in between", searchEnded)
+        assertEquals(2, finder.state.value.sent)
+        assertEquals(listOf("Missing"), finder.state.value.found.map { it.track.title })
+        finder.clear()
+        search(free = false)
+        assertEquals("All wait for you if another download is running", 3, finder.state.value.found.size)
+        assertEquals(0, finder.state.value.sent)
     }
 
     @Test

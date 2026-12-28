@@ -83,7 +83,7 @@
     <string name="download_anyway">Download these anyway</string>
     <string name="convert_song">Convert this song</string>
     <string name="convert_playlist">Convert whole playlist</string>
-    <string name="downloads">Playlist downloads</string>
+    <string name="downloads">Downloads</string>
     <string name="playlist">Playlist</string>
     <string name="playlist_reading">Reading the list of songs…</string>
     <string name="playlist_progress">%1$d of %2$d songs</string>
@@ -226,7 +226,7 @@
     <string name="play_now">Play now</string>
     <string name="save_hint">Save it to your Harmony library, or choose another folder or cloud drive.</string>
     <string name="discard">Discard</string>
-    <string name="keep_open">Keep Harmony open until this finishes.</string>
+    <string name="keep_open">You can turn off the screen or use other apps. Just don’t close Harmony.</string>
     <string name="step_preparing">Getting ready…</string>
     <string name="step_updating">Updating the converter…</string>
     <string name="step_downloading">Downloading…</string>
@@ -235,9 +235,21 @@
     <string name="saved">Saved “%1$s”</string>
     <string name="spotify_title">Spotify playlist</string>
     <string name="spotify_warning_short">Read first: slower, not always exact, up to 100 songs per link</string>
-    <string name="spotify_warning">Slower and not always exact: this takes longer than a YouTube playlist. Harmony reads the song names and looks for each one on YouTube, so some results may not be the exact song you want. You can check them before downloading.</string>
+    <string name="spotify_warning">Slower and not always exact: this takes longer than a YouTube playlist. Harmony reads the song names and looks for each one on YouTube, so some results may not be the exact song you want. You can check them before downloading, unless you switch on “Download without asking”.</string>
     <string name="spotify_label">Spotify link or list of songs</string>
     <string name="spotify_help">Up to 100 songs per link: Spotify only shows the first 100 songs of a playlist, and the playlist must be public. If yours has more than 100, paste a list of the songs in the box below instead, one per line: Artist - Song. You can also open a list file.</string>
+    <string name="automatic">Download without asking</string>
+    <string name="automatic_hint">Songs Harmony is sure about download as soon as they’re found, also with the screen off. The others wait for you to check.</string>
+    <plurals name="finder_sent">
+        <item quantity="one">%1$d song Harmony is sure about went straight to downloading.</item>
+        <item quantity="other">%1$d songs Harmony is sure about went straight to downloading.</item>
+    </plurals>
+    <plurals name="finder_check">
+        <item quantity="one">%1$d song to check</item>
+        <item quantity="other">%1$d songs to check</item>
+    </plurals>
+    <string name="convert_running">Converting a song</string>
+    <string name="convert_ready">Your song is ready to save</string>
     <string name="spotify_find">Find songs on YouTube</string>
     <string name="spotify_open">Open a list file (CSV or text)</string>
     <string name="spotify_reading">Reading the song names…</string>

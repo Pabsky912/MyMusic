@@ -1,10 +1,12 @@
 package app.mymusic.converter
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import androidx.annotation.RequiresApi
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusic.HarmonyApp
@@ -56,6 +58,25 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
 
     @Volatile private var currentJob: String? = null
 
+    private val prefs = application.getSharedPreferences("converter", Context.MODE_PRIVATE)
+    private val _automatic = MutableStateFlow(prefs.getBoolean("automatic", false))
+
+    /** Songs found for a Spotify list download without waiting for you, if Harmony is sure about them. */
+    val automatic = _automatic.asStateFlow()
+
+    fun setAutomatic(on: Boolean) {
+        prefs.edit { putBoolean("automatic", on) }
+        _automatic.value = on
+    }
+
+    private fun find(text: String, name: String = "") = finder.start(text, name, if (_automatic.value) ::downloadSure else null)
+
+    private fun downloadSure(songs: Playlist): Boolean {
+        if (playlists.state.value.running) return false
+        playlists.start(songs, _state.value.format)
+        return true
+    }
+
     init {
         // Get the slow first-time unpacking out of the way while you paste a link.
         // If it fails, convert() tries again and reports the problem.
@@ -86,6 +107,8 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
         val job = UUID.randomUUID().toString()
         currentJob = job
         _state.update { ConverterState(link = it.link, format = format, step = Step.PREPARING) }
+        val stop = { cancel() }
+        app.converting.value = stop
         viewModelScope.launch(Dispatchers.IO) {
             val owned = if (anyway) null else app.youTube.savedFrom(video)
             if (owned != null) {
@@ -114,7 +137,7 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
                 _state.update { if (it.song == file) it.copy(alike = alike) else it }
             }
             if (result.isSuccess) converter.updateIfDue()
-        }
+        }.invokeOnCompletion { app.converting.compareAndSet(stop, null) }
     }
 
     /** Returns false if the link isn't a playlist. */
@@ -130,7 +153,7 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
         finder.clear()
     }
 
-    fun findSongs() = finder.start(_spotifyText.value)
+    fun findSongs() = find(_spotifyText.value)
 
     /** A playlist exported as a CSV or text file. */
     fun openList(file: Uri) {
@@ -143,7 +166,9 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
                     if (it.moveToFirst()) it.getString(0) else null
                 }
             }.getOrNull().orEmpty()
-            finder.start(text, name.substringBeforeLast('.').replace('_', ' '))
+            find(text, name.substringBeforeLast('.').replace('_', ' '))
+            // Android refuses if you've left Harmony in the meantime; the search then only runs while it's open.
+            runCatching { DownloadService.start(app) }
         }
     }
 

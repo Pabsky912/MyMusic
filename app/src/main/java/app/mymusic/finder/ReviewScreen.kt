@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,9 +74,10 @@ fun ReviewScreen(state: FinderState, finder: SongFinder, canDownload: Boolean, o
                         label = { Text(stringResource(R.string.folder_name)) },
                         singleLine = true,
                     )
+                    if (state.sent > 0) Text(pluralStringResource(R.plurals.finder_sent, state.sent, state.sent), color = MaterialTheme.colorScheme.primary)
                     if (!canDownload) Text(stringResource(R.string.review_wait), color = MaterialTheme.colorScheme.error)
                     if (state.mayBeCut) {
-                        Text(stringResource(R.string.spotify_cut, state.found.size), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.spotify_cut, state.total), color = MaterialTheme.colorScheme.error)
                     }
                     Text(stringResource(R.string.review_hint), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

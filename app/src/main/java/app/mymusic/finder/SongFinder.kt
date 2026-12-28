@@ -30,11 +30,13 @@ data class FinderState(
     val mayBeCut: Boolean = false,
     /** Filled in once everything has been searched for. */
     val found: List<Found> = emptyList(),
+    /** How many songs went straight to downloading, and so aren't in [found]. */
+    val sent: Int = 0,
     val problem: Problem? = null,
     val problemDetail: String? = null,
 )
 
-/** Looks up a list of songs on YouTube. Nothing is downloaded until you've checked the results. */
+/** Looks up a list of songs on YouTube. You check the results before anything is downloaded, unless you've said otherwise. */
 class SongFinder(private val source: Source, private val scope: CoroutineScope) {
     /** The slow outside work, separate so the finder can be tested without the internet. */
     interface Source {
@@ -50,8 +52,11 @@ class SongFinder(private val source: Source, private val scope: CoroutineScope) 
     private var job: Job? = null
     private val processes = ConcurrentHashMap.newKeySet<String>()
 
-    /** [text] is a Spotify link, several song links, or a list of names. */
-    fun start(text: String, name: String = "") {
+    /**
+     * [text] is a Spotify link, several song links, or a list of names. [download] gets the songs that are surely right,
+     * without waiting for you; it returns false if it's busy.
+     */
+    fun start(text: String, name: String = "", download: ((Playlist) -> Boolean)? = null) {
         if (_state.value.running) return
         _state.value = FinderState(running = true, name = name)
         job = scope.launch(Dispatchers.IO) {
@@ -62,7 +67,11 @@ class SongFinder(private val source: Source, private val scope: CoroutineScope) 
                 if (list.tracks.isEmpty()) throw ConversionException(Problem.EMPTY_PLAYLIST, null)
                 _state.update { it.copy(name = list.name.ifEmpty { name }, total = list.tracks.size, mayBeCut = list.mayBeCut) }
                 val found = find(list.tracks)
-                if (isActive && _state.value.problem == null) _state.update { it.copy(found = found) }
+                if (isActive && _state.value.problem == null) {
+                    val (sure, rest) = found.partition { it.sure && it.wanted }
+                    val sent = download != null && sure.isNotEmpty() && download(playlistOf(_state.value.name, sure))
+                    _state.update { if (sent) it.copy(found = rest, sent = sure.size) else it.copy(found = found) }
+                }
             } catch (e: ConversionException) {
                 stopWith(e)
             } catch (_: YoutubeDL.CanceledException) {
@@ -131,13 +140,14 @@ class SongFinder(private val source: Source, private val scope: CoroutineScope) 
     fun clear() = _state.update { if (it.running) it else FinderState() }
 
     /** What was ticked, ready to download. Songs keep the names from the list, not YouTube's. */
-    fun chosen(): Playlist = _state.value.let { state ->
+    fun chosen(): Playlist = _state.value.let { state -> playlistOf(state.name, state.found.filter { it.wanted }) }
+
+    private fun playlistOf(name: String, songs: List<Found>) =
         Playlist(
-            state.name.trim().ifEmpty { "Spotify" },
-            state.found.filter { it.wanted }.mapNotNull { found -> found.video?.let { Playlist.Entry(it.id, found.track.title, found.track.copy(title = SongMatcher.savedTitle(found.track.title))) } }
+            name.trim().ifEmpty { "Spotify" },
+            songs.mapNotNull { found -> found.video?.let { Playlist.Entry(it.id, found.track.title, found.track.copy(title = SongMatcher.savedTitle(found.track.title))) } }
                 .distinctBy { it.id },
         )
-    }
 
     private fun stopWith(e: ConversionException) =
         _state.update { if (it.problem == null) it.copy(problem = e.problem, problemDetail = e.detail) else it }

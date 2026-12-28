@@ -27,6 +27,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,9 +75,14 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, /** H
     val context = LocalContext.current
     // The download runs either way; the answer only decides whether its progress shows as a notification.
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val askForNotifications = { if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
     val showProgress = {
         DownloadService.start(context)
-        if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        askForNotifications()
+    }
+    fun convert(anyway: Boolean) {
+        viewModel.convert(anyway)
+        if (viewModel.state.value.busy) showProgress()
     }
     val convertPlaylist = { if (viewModel.convertPlaylist()) showProgress() }
     val finder by viewModel.finder.state.collectAsStateWithLifecycle()
@@ -109,14 +116,14 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, /** H
                     viewModel.onNoSaveScreen()
                 }
             }, onDiscard = viewModel::discard)
-            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, { viewModel.convert() }, convertPlaylist.takeUnless { playlist.running })
+            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, { convert(false) }, convertPlaylist.takeUnless { playlist.running })
         }
 
         state.owned?.let { song ->
             Text(stringResource(R.string.owned, song.title))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) }
-                OutlinedButton(onClick = { viewModel.convert(anyway = true) }) { Text(stringResource(R.string.convert_anyway)) }
+                OutlinedButton(onClick = { convert(true) }) { Text(stringResource(R.string.convert_anyway)) }
             }
         }
         state.savedName?.let {
@@ -127,7 +134,7 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, /** H
         state.problem?.let { ProblemMessage(it, state.problemDetail) }
 
         HorizontalDivider()
-        SpotifySection(viewModel, finder)
+        SpotifySection(viewModel, finder, onStarted = showProgress, onListOpened = askForNotifications)
 
         Text(
             stringResource(R.string.privacy_note),
@@ -193,12 +200,18 @@ private fun LinkForm(
 }
 
 @Composable
-private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
+private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState, onStarted: () -> Unit, onListOpened: () -> Unit) {
     val text by viewModel.spotifyText.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::openList) }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        if (it != null) {
+            viewModel.openList(it)
+            onListOpened()
+        }
+    }
+    val automatic by viewModel.automatic.collectAsStateWithLifecycle()
 
     Text(stringResource(R.string.spotify_title), style = MaterialTheme.typography.headlineSmall)
     SpotifyWarning()
@@ -214,6 +227,8 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
         OutlinedButton(onClick = viewModel.finder::cancel) { Text(stringResource(R.string.cancel)) }
         return
     }
+    if (state.sent > 0) Text(pluralStringResource(R.plurals.finder_sent, state.sent, state.sent), color = MaterialTheme.colorScheme.primary)
+    if (state.sent > 0 && state.mayBeCut) Text(stringResource(R.string.spotify_cut, state.total), color = MaterialTheme.colorScheme.error)
     OutlinedTextField(
         value = text,
         onValueChange = viewModel::onSpotifyChanged,
@@ -229,7 +244,21 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
         },
         modifier = Modifier.fillMaxWidth(),
     )
-    Button(onClick = viewModel::findSongs, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(automatic, role = Role.Switch, onValueChange = viewModel::setAutomatic),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.automatic), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.automatic_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(automatic, onCheckedChange = null)
+    }
+    Button(onClick = {
+        viewModel.findSongs()
+        onStarted()
+    }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.spotify_find))
     }
     OutlinedButton(onClick = {

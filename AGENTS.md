@@ -34,7 +34,7 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 | `converter/EngineUpdater.kt` | Updates yt-dlp from its GitHub releases, checking the SHA-256 |
 | `converter/YouTubeLink.kt` | Accepts only YouTube links and rebuilds them from their id |
 | `converter/PlaylistDownloader.kt` | Queue of three songs at a time; `YouTubeSource` does the real work |
-| `converter/DownloadService.kt` | Keeps a playlist or album downloading with the screen off |
+| `converter/DownloadService.kt` | Keeps downloads, searches and conversions going with the screen off |
 | `converter/ProcessTree.kt` | Finds yt-dlp's helper programs, so Cancel stops those too |
 | `cloud/` | OneDrive and Google Drive (see below) |
 | `finder/` | Spotify playlists and song lists (see below) |
@@ -65,7 +65,8 @@ listed twice. Access to the picked folder is read-only.
 public `open.spotify.com/embed/…` page, which needs no account but showed at most 100 songs when checked in
 December 2026. Longer lists can be pasted as text or opened as CSV (`SongList`). `SongMatcher` makes two YouTube
 searches for each song and scores the results: it wants the original recording, so live versions, covers, remixes and
-wrong lengths lose points. Anything uncertain is marked, and nothing downloads until the owner has seen the list.
+wrong lengths lose points. Anything uncertain is marked, and nothing downloads until the owner has seen the list, unless they switched on "Download without asking";
+then sure songs go to `PlaylistDownloader` before the search ends, so `DownloadService` never sees a gap and stops.
 Songs are saved under the song's own title, with the artist in the tags.
 
 **Cloud drives.** `CloudDrive` lists folders and gives addresses for songs; `Clouds` turns those into folders and songs
