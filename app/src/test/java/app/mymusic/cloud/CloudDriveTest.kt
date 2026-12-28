@@ -134,4 +134,62 @@ class CloudDriveTest {
         assertEquals(mapOf("code" to "a b", "state" to "s"), MicrosoftAccount.parameters("msauth://app.mymusic/x%3D?code=a%20b&state=s#z"))
         assertEquals(emptyMap<String, String>(), MicrosoftAccount.parameters("msauth://app.mymusic/x"))
     }
+
+    private val changes = "https://graph.microsoft.com/v1.0/me/drive/root/delta"
+
+    private fun file(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","size":9,"file":{"mimeType":"audio/mpeg"},"parentReference":{"name":"Rock"}$more}"""
+
+    @Test
+    fun `finds every song in OneDrive, then only asks for changes`() {
+        val next = "https://graph.microsoft.com/v1.0/page2"
+        val later = "https://graph.microsoft.com/v1.0/changes"
+        val http = FakeHttp { url, _ ->
+            when (url) {
+                changes -> Reply(200, """{"value":[{"id":"R","name":"root","folder":{}},${file("A", "a.mp3", ""","audio":{"artist":"Ana","duration":61400}""")}],"@odata.nextLink":"$next"}""")
+                next -> Reply(200, """{"value":[${file("B", "b.mp3")},${file("P", "p.jpg").replace("audio/mpeg", "image/jpeg")}],"@odata.deltaLink":"$later"}""")
+                later -> Reply(200, """{"value":[{"id":"A","deleted":{}},${file("B", "new name.mp3")}],"@odata.deltaLink":"$later"}""")
+                else -> throw AssertionError(url)
+            }
+        }
+        val drive = OneDrive(http, token)
+        val first = drive.allSongs(DriveSongs(), {}) { }
+        assertEquals(mapOf("A" to CloudSong("a.mp3", "Rock", "Ana", 61, 9), "B" to CloudSong("b.mp3", "Rock", bytes = 9)), first.songs)
+        val second = drive.allSongs(first, {}) { }
+        assertEquals(mapOf("B" to CloudSong("new name.mp3", "Rock", bytes = 9)), second.songs)
+        assertEquals(listOf(changes, next, later), http.asked)
+    }
+
+    @Test
+    fun `carries on where OneDrive was interrupted, and starts again when told to`() {
+        val next = "https://graph.microsoft.com/v1.0/page2"
+        var online = false
+        val http = FakeHttp { url, _ ->
+            when {
+                url == changes -> Reply(200, """{"value":[${file("A", "a.mp3")}],"@odata.nextLink":"$next"}""")
+                online -> Reply(200, """{"value":[${file("B", "b.mp3")}],"@odata.deltaLink":"$next"}""")
+                else -> Reply(500, "")
+            }
+        }
+        var kept = DriveSongs()
+        try {
+            OneDrive(http, token).allSongs(DriveSongs(), {}) { kept = it }
+            fail("Should have failed")
+        } catch (_: CloudException) {
+        }
+        assertEquals(setOf("A"), kept.songs.keys)
+        online = true
+        assertEquals(setOf("A", "B"), OneDrive(http, token).allSongs(kept, {}) { }.songs.keys)
+
+        val forgetful = FakeHttp { url, _ -> if (url == changes) Reply(200, """{"value":[${file("C", "c.mp3")}],"@odata.deltaLink":"$next"}""") else Reply(410, "") }
+        assertEquals(setOf("C"), OneDrive(forgetful, token).allSongs(kept, {}) { }.songs.keys)
+    }
+
+    @Test
+    fun `finds every song in Google Drive`() {
+        val http = FakeHttp { url, _ ->
+            if ("pageToken=two" in url) Reply(200, """{"files":[{"id":"b","name":"b.mp3","mimeType":"audio/mpeg","size":"12"}]}""")
+            else Reply(200, """{"nextPageToken":"two","files":[{"id":"a","name":"a.m3u","mimeType":"audio/x-mpegurl"}]}""")
+        }
+        assertEquals(mapOf("b" to CloudSong("b.mp3", bytes = 12)), GoogleDrive(http, token).allSongs(DriveSongs(), {}) { }.songs)
+    }
 }

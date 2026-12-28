@@ -23,7 +23,15 @@ class PlaylistDownloaderTest {
         val most = AtomicInteger()
 
         override fun list(link: String, processId: String) = playlist
-        override fun isSaved(songId: String) = songId in saved
+
+        val linked = mutableListOf<String>()
+
+        /** Songs that look like one on the phone. */
+        open val alike = emptySet<String>()
+
+        override fun owned(songs: List<Playlist.Entry>, isCancelled: () -> Boolean) = songs.filter { it.id in saved || it.id in alike }
+            .associate { song -> song.id to PlaylistDownloader.Owned(exact = song.id in saved) { linked += "$it/${song.title}" } }
+
         override fun cancel(processId: String) = Unit
         override fun finished() = Unit
 
@@ -107,6 +115,35 @@ class PlaylistDownloaderTest {
         }
         assertTrue(state.saved < 6)
         assertTrue(source.attempts.size <= 6)
+    }
+
+    @Test
+    fun `leaves out songs that are on the phone, but downloads them if asked`() {
+        val source = object : Fake(Playlist("Mix", (1..5).map(::song)), saved = setOf(song(1).id)) {
+            override val alike = setOf(song(2).id)
+        }
+        val downloader = PlaylistDownloader(source, CoroutineScope(SupervisorJob()))
+        fun finish() = runBlocking { withTimeout(10_000) { downloader.state.first { !it.running } } }
+        downloader.start("link", AudioFormat.MP3)
+        val first = finish()
+        assertEquals(3, first.saved)
+        assertEquals(1, first.savedBefore)
+        assertEquals(listOf("Song 2"), first.alike.map { it.title })
+        assertEquals(listOf("Mix/Song 1", "Mix/Song 2"), source.linked)
+        downloader.startAlike()
+        assertEquals(1, finish().saved)
+        assertTrue("Mix/Song 2" in source.converted)
+    }
+
+    @Test
+    fun `downloads one of two videos of the same song`() {
+        val state = run(Fake(Playlist("Mix", listOf(
+            Playlist.Entry("a", "Adele - Hello (Official Video)", artist = "AdeleVEVO", seconds = 295),
+            Playlist.Entry("b", "Hello", artist = "Adele - Topic", seconds = 296),
+        ))))
+        assertEquals(1, state.saved)
+        assertEquals(listOf("b"), state.alike.map { it.id })
+        assertEquals(2, state.done)
     }
 
     @Test

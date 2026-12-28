@@ -47,4 +47,22 @@ class MusicLibraryTest {
         assertEquals(listOf("c", "a", "b", "d"), SongOrder.arranged(listOf("a", "b", "c", "d"), order) { it })
         assertEquals(listOf("a", "b"), SongOrder.arranged(listOf("a", "b"), emptyList()) { it })
     }
+
+    @Test
+    fun `knows what is inside a folder being deleted`() {
+        val album = Folder("mymusic:saved/Rock", "Rock")
+        assertTrue(SongDeletion.isInside("mymusic:saved/Rock", album))
+        assertTrue(SongDeletion.isInside("mymusic:saved/Rock/CD 1", album))
+        assertFalse(SongDeletion.isInside("mymusic:saved/Rock 2", album))
+        assertTrue(SongDeletion.isInside("mymusic:saved/Rock", MusicLibrary.SAVED))
+        assertFalse(SongDeletion.isInside("mymusic:own/x", MusicLibrary.SAVED))
+    }
+
+    @Test
+    fun `finds saved folders however they were opened`() {
+        assertEquals("", MusicLibrary.savedPathOf("primary:Music/Harmony"))
+        assertEquals("Rock/CD 1", MusicLibrary.savedPathOf(Folder("primary:Music/Harmony/Rock/CD 1", "CD 1")))
+        assertEquals("Rock", MusicLibrary.savedPathOf(Folder("mymusic:saved/Rock", "Rock")))
+        assertEquals(null, MusicLibrary.savedPathOf("primary:Music/Harmony2"))
+    }
 }

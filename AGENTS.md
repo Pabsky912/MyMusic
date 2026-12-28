@@ -9,7 +9,8 @@ It was first called MyMusic, so the repository, the package `app.mymusic` and so
 - **No data collection.** No accounts, ads, analytics, crash reporting or server of our own. Ask before adding any new
   website the app contacts, and list it in the README and in `privacy_note` in `strings.xml`.
 - **Few permissions.** No storage permission: use Android's own pickers and MediaStore.
-- **Never change or delete the owner's music without being asked.** Trimming saves a copy. Folder names, covers and
+- **Never change or delete the owner's music without being asked.** Deleting always asks first, says what else uses the songs,
+  and never touches a cloud drive. Trimming saves a copy. Folder names, covers and
   stickers only change how things look in Harmony.
 - **Keep `applicationId`, the signing key and saved data compatible**, so a new version installs over the old one.
   Raise `versionCode` for every version handed over.
@@ -24,7 +25,7 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 | Place | What it does |
 | --- | --- |
 | `MyMusicApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder`, `clouds` |
-| `MainActivity.kt`, `AppScreen.kt` | Receives shared links; the Library and Convert tabs, mini player, full player |
+| `MainActivity.kt`, `AppScreen.kt` | Receives shared links; the Library, Songs and Convert tabs, mini player, full player |
 | `converter/Converter.kt` | Runs yt-dlp and ffmpeg: one song, a playlist's contents, or searches |
 | `converter/EngineUpdater.kt` | Updates yt-dlp from its GitHub releases, checking the SHA-256 |
 | `converter/YouTubeLink.kt` | Accepts only YouTube links and rebuilds them from their id |
@@ -39,6 +40,8 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 | `library/OwnLibraries.kt` | Libraries the owner puts together; they only point at songs |
 | `library/FolderLook.kt`, `FolderCover.kt`, `LookEditor.kt` | Names, square covers and stickers |
 | `library/SongInfo.kt` | Reads covers and artists from song files, with a cache |
+| `library/SongDeletion.kt`, `DeleteDialog.kt` | Deleting folders and songs from the phone |
+| `songs/` | Noticing songs you already have, and the Songs tab (see below) |
 | `library/SendSongs.kt`, `SongFileProvider.kt` | Sharing songs |
 | `trimmer/` | Changing a song's length: sound wave, handles, fades |
 | `player/` | Media3 player in a background service, and its screens |
@@ -72,6 +75,18 @@ lets the player stream them. Microsoft's song addresses run out after an hour, s
 - *Google:* `GoogleAccount` uses `AuthorizationClient`, because Android apps can't use custom-scheme redirects. Google
   recognises the app by package name and signing key, so there is no id to enter.
 - `CLOUD-SETUP.md` has the owner's steps. The real services had not been tried from this code when it was written.
+
+**Songs you already have.** `SameSong` compares name, artist and length, and says no when in doubt, because a missing song is
+worse than a second copy. `SongIndex` knows every song: it reads the phone's files, and asks the drives for the rest (OneDrive's
+`delta` only sends changes; Google's list is read again each time). The lists are in `files/song-index`. A download queue asks
+`Source.owned` first. Songs it leaves out are added to `LinkedSongs`, so the playlist's folder still shows them. Only copies on the
+phone count as owned.
+
+**Favourites** are an own library with a fixed id, `mymusic:own/favourites`, that can't be deleted.
+
+**Deleting.** Harmony may delete files it saved. For others, Android 11+ shows its own question (`createDeleteRequest`), which
+comes first, so that saying no deletes nothing. Songs a folder only points at are kept. The same file can have two addresses
+(MediaStore and the picked folder), so `SongDeletion.placeOf` compares places instead.
 
 **Sharing.** WhatsApp renames anything it gets as audio to `AUD-…`, and showed `application/octet-stream` as "BIN". Songs
 for WhatsApp therefore go through `SongFileProvider` with labels like `application/x-mp3`. Other apps get the normal

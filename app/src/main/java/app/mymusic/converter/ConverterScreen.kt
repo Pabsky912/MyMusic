@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,23 +32,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
-import app.mymusic.library.SavedSongs
-import app.mymusic.library.ShowInFiles
 import app.mymusic.finder.FinderState
 import app.mymusic.finder.ReviewScreen
+import app.mymusic.library.SavedSongs
+import app.mymusic.library.ShowInFiles
 import app.mymusic.library.Song
-import kotlinx.coroutines.launch
+import app.mymusic.songs.Copy
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {
@@ -79,22 +92,32 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
         Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.headlineMedium)
 
         if (playlist.running || playlist.finished || playlist.problem != null) {
-            PlaylistCard(playlist, viewModel::cancelPlaylist, viewModel::dismissPlaylist)
+            PlaylistCard(playlist, viewModel::cancelPlaylist, viewModel::dismissPlaylist, onDownloadAlike = {
+                viewModel.downloadAlike()
+                showProgress()
+            })
         }
 
         val song = state.song
         when {
             state.busy -> Working(state, viewModel::cancel)
-            song != null -> Ready(song, onSaveToLibrary = { if (SavedSongs.SUPPORTED) viewModel.saveToLibrary() }, onSave = {
+            song != null -> Ready(song, state.alike, onSaveToLibrary = { if (SavedSongs.SUPPORTED) viewModel.saveToLibrary() }, onSave = {
                 try {
                     picker.launch(song.name)
                 } catch (_: ActivityNotFoundException) {
                     viewModel.onNoSaveScreen()
                 }
             }, onDiscard = viewModel::discard)
-            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert, convertPlaylist.takeUnless { playlist.running })
+            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, { viewModel.convert() }, convertPlaylist.takeUnless { playlist.running })
         }
 
+        state.owned?.let { song ->
+            Text(stringResource(R.string.owned, song.title))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) }
+                OutlinedButton(onClick = { viewModel.convert(anyway = true) }) { Text(stringResource(R.string.convert_anyway)) }
+            }
+        }
         state.savedName?.let {
             Text(stringResource(R.string.saved, it), color = MaterialTheme.colorScheme.primary)
             if (state.savedSong != null) ShowInFiles(SavedSongs.PLACE)
@@ -177,7 +200,7 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::openList) }
 
     Text(stringResource(R.string.spotify_title), style = MaterialTheme.typography.headlineSmall)
-    Text(stringResource(R.string.spotify_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    SpotifyWarning()
     if (state.running) {
         if (state.total == 0) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -194,7 +217,6 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
         value = text,
         onValueChange = viewModel::onSpotifyChanged,
         label = { Text(stringResource(R.string.spotify_label)) },
-        supportingText = { Text(stringResource(R.string.spotify_help)) },
         maxLines = 5,
         trailingIcon = {
             TextButton(onClick = {
@@ -219,8 +241,35 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
     state.problem?.let { ProblemMessage(it, state.problemDetail) }
 }
 
+/** One blue line that opens to the full warning. */
 @Composable
-fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Unit) {
+private fun SpotifyWarning() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    // The theme takes its colours from your wallpaper, so it may have no blue.
+    val blue = if (isSystemInDarkTheme()) Color(0xFF90CAF9) else Color(0xFF1565C0)
+    Column(
+        Modifier.fillMaxWidth()
+            .toggleable(open, role = Role.Switch) { open = it }
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.spotify_warning_short), Modifier.weight(1f), color = blue, style = MaterialTheme.typography.titleSmall)
+            Icon(painterResource(R.drawable.ic_expand), null, Modifier.rotate(if (open) 180f else 0f), tint = blue)
+        }
+        AnimatedVisibility(open) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.spotify_warning), color = blue, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.spotify_help), color = blue, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+private const val NAMES_SHOWN = 8
+
+@Composable
+fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Unit, onDownloadAlike: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(state.title.ifEmpty { stringResource(R.string.playlist) }, style = MaterialTheme.typography.titleMedium)
@@ -236,6 +285,15 @@ fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Un
             } else if (state.total > 0) {
                 Text(stringResource(R.string.playlist_saved, state.saved + state.skipped, state.total))
                 if (state.saved + state.skipped > 0) ShowInFiles(SavedSongs.PLACE)
+            }
+            if (state.alike.isNotEmpty()) {
+                val names = state.alike.take(NAMES_SHOWN).joinToString("\n") { it.facts.name }
+                val more = state.alike.size - NAMES_SHOWN
+                Text(
+                    stringResource(R.string.playlist_alike, if (more > 0) names + "\n" + stringResource(R.string.and_more, more) else names),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!state.running) TextButton(onClick = onDownloadAlike) { Text(stringResource(R.string.download_anyway)) }
             }
             if (state.failed.isNotEmpty()) {
                 Text(
@@ -273,10 +331,11 @@ private fun Working(state: ConverterState, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun Ready(song: File, onSaveToLibrary: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
+private fun Ready(song: File, alike: Copy?, onSaveToLibrary: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(song.nameWithoutExtension, style = MaterialTheme.typography.titleMedium)
+            alike?.let { Text(stringResource(R.string.alike, it.song.title, it.folder), color = MaterialTheme.colorScheme.primary) }
             Text(stringResource(R.string.save_hint), style = MaterialTheme.typography.bodyMedium)
             if (SavedSongs.SUPPORTED) {
                 Button(onClick = onSaveToLibrary, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save_to_library)) }

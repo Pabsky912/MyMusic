@@ -81,13 +81,13 @@ object SongMatcher {
         "other" to """reaction|tutorial|lesson|how to play|behind the scenes|teaser|trailer|1 hour|10 hours|full album|album completo|anniversary version|demo|parody|shorts""",
     ).mapValues { Regex("""\b(?:${it.value})\b""") }
 
-    private fun versions(text: String): Set<String> = plain(text).let { t -> versionNames.filterValues { it.containsMatchIn(t) }.keys }
+    internal fun versions(text: String): Set<String> = plain(text).let { t -> versionNames.filterValues { it.containsMatchIn(t) }.keys }
 
     /** Lower case without accents or punctuation, so "Antología" finds "ANTOLOGIA". */
-    private fun plain(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(Regex("""\p{M}+"""), "")
+    internal fun plain(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(Regex("""\p{M}+"""), "")
         .lowercase().replace(Regex("""['’`]"""), "").replace("&", " and ").replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
 
-    private fun words(text: String): Set<String> = plain(text).split(' ').filter { it.isNotEmpty() }.toSet()
+    internal fun words(text: String): Set<String> = plain(text).split(' ').filter { it.isNotEmpty() }.toSet()
 
     private fun String.isLatin() = all { it.code < 0x250 }
 

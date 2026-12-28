@@ -42,6 +42,10 @@ class Clouds(context: Context, drives: Map<Cloud, CloudDrive>? = null) {
     /** Only takes it out of the library. Nothing in the cloud changes. */
     fun removeAlbum(id: String) = albums.edit { remove(id) }
 
+    @Throws(IOException::class)
+    fun allSongs(cloud: Cloud, before: DriveSongs, onProgress: (Int) -> Unit, keep: (DriveSongs) -> Unit): DriveSongs =
+        drives.getValue(cloud).allSongs(before, onProgress, keep)
+
     /** Asks the drive. Without internet, shows what was there last time. */
     @Throws(IOException::class)
     fun contents(folder: Folder): FolderContents {
@@ -142,6 +146,8 @@ class Clouds(context: Context, drives: Map<Cloud, CloudDrive>? = null) {
 
         fun top(cloud: Cloud) = Folder("$PREFIX${cloud.id}/${CloudDrive.TOP}", cloud.label)
 
+        fun song(cloud: Cloud, id: String, name: String) = Song(Uri.Builder().scheme(SCHEME).authority(cloud.id).appendPath(id).build(), name)
+
         fun cloudOf(folder: Folder): Cloud? = place(folder.id)?.first
 
         /** Null for songs on the phone. */
@@ -162,7 +168,7 @@ class Clouds(context: Context, drives: Map<Cloud, CloudDrive>? = null) {
             return FolderContents(
                 folders.map { Folder("$PREFIX${cloud.id}/${it.id}", it.name) }.sortedWith(compareBy(NaturalOrder) { it.name }),
                 files.filter { MusicLibrary.isAudio(it.name, it.mimeType) }
-                    .map { Song(Uri.Builder().scheme(SCHEME).authority(cloud.id).appendPath(it.id).build(), it.name) }
+                    .map { song(cloud, it.id, it.name) }
                     .sortedWith(compareBy(NaturalOrder) { it.fileName }),
             )
         }

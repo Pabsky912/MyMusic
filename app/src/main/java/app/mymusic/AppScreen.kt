@@ -31,11 +31,14 @@ import app.mymusic.library.LibraryViewModel
 import app.mymusic.player.MiniPlayer
 import app.mymusic.player.NowPlaying
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.songs.SongsScreen
+import app.mymusic.songs.SongsViewModel
 import app.mymusic.trimmer.TrimViewModel
 import kotlinx.coroutines.delay
 
 private enum class Tab(val label: Int, val icon: Int) {
     LIBRARY(R.string.library, R.drawable.ic_music),
+    SONGS(R.string.songs, R.drawable.ic_songs),
     CONVERT(R.string.convert, R.drawable.ic_download),
 }
 
@@ -50,11 +53,13 @@ fun AppScreen(
     trimmer: TrimViewModel,
     player: PlayerViewModel,
     converter: ConverterViewModel,
+    songs: SongsViewModel,
     sharedLinks: Int,
     cloudReturns: Int,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    val favourites by library.favourites.collectAsStateWithLifecycle()
     val playing by player.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(sharedLinks) {
@@ -73,7 +78,7 @@ fun AppScreen(
 
     if (nowPlayingOpen && playing.songId != null) {
         BackHandler { nowPlayingOpen = false }
-        NowPlaying(playing, player, onClose = { nowPlayingOpen = false })
+        NowPlaying(playing, player, isFavourite = playing.songId in favourites, onFavourite = library::toggleFavourite, onClose = { nowPlayingOpen = false })
         return
     }
 
@@ -92,7 +97,7 @@ fun AppScreen(
                     )
                 }
                 if (playing.songId != null) {
-                    MiniPlayer(playing, onOpen = { nowPlayingOpen = true }, onPlayPause = player::playPause, onNext = player::next)
+                    MiniPlayer(playing, onOpen = { nowPlayingOpen = true }, onShuffle = player::toggleShuffle, onPlayPause = player::playPause, onNext = player::next)
                 }
                 NavigationBar {
                     Tab.entries.forEach {
@@ -109,7 +114,8 @@ fun AppScreen(
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, onDeleted = player::forget, modifier)
+            Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
         }
     }

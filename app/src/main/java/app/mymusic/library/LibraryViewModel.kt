@@ -1,6 +1,7 @@
 package app.mymusic.library
 
 import android.app.Application
+import android.content.IntentSender
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -42,9 +43,31 @@ data class Adding(val folder: Folder, val songs: List<Song>? = null, val failed:
 /** Putting a folder's songs in another order. */
 data class Reordering(val folder: Folder, val songs: List<Song>)
 
+/** Deleting something, from the question to the result. */
+data class Deleting(
+    val kind: Kind,
+    val name: String,
+    val folder: Folder? = null,
+    /** Null while it's being worked out. Only files on the phone need one. */
+    val plan: DeletePlan? = null,
+    val alsoIn: List<String> = emptyList(),
+    /** Where a single song is. */
+    val place: String = "",
+    val running: Boolean = false,
+    /** Android's own question, waiting to be shown. */
+    val question: IntentSender? = null,
+    /** Songs that couldn't be deleted. */
+    val left: Int = 0,
+    val folderStays: Boolean = false,
+) {
+    enum class Kind { FOLDER, SONG, /** Its songs stay. */ LIBRARY, CLOUD_ALBUM }
+
+    val onPhone get() = kind == Kind.FOLDER || kind == Kind.SONG
+}
+
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MyMusicApp
-    private val library = MusicLibrary(app, app.clouds)
+    private val library = app.library
     private val clouds = app.clouds
     private val downloads = app.playlists
     val downloading = downloads.state
@@ -53,6 +76,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var loading: Job? = null
 
     val looks = FolderLooks(app)
+    val favourites = library.own.favourites
     val songInfo = SongInfoReader(app, clouds)
     private val summaries = mutableMapOf<String, FolderSummary>()
 
@@ -62,6 +86,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val adding = _adding.asStateFlow()
     private val _reordering = MutableStateFlow<Reordering?>(null)
     val reordering = _reordering.asStateFlow()
+    private val deletion = SongDeletion(app, library)
+    private val _deleting = MutableStateFlow<Deleting?>(null)
+    val deleting = _deleting.asStateFlow()
     private val _sending = MutableStateFlow<List<Song>?>(null)
 
     /** Songs waiting for you to pick an app to send them to. */
@@ -157,7 +184,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun edit(folder: Folder) {
-        _editing.value = Editing(folder, looks.all.value[folder.id] ?: FolderLook())
+        _editing.value = Editing(folder, looks.all.value[folder.id] ?: FolderLook.first(folder.id))
     }
 
     fun newLibrary() {
@@ -209,12 +236,99 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         downloads.start { if (song == null) app.cloudSource.list(folder, path) else Playlist(song.title, listOf(CloudSource.entry(song, path))) }
     }
 
+    /** Downloads songs that were left out because they seemed to be on the phone already. */
+    fun downloadAlike() = downloads.startAlike()
+
     fun cancelDownload() = downloads.cancel()
 
     fun dismissDownload() = downloads.dismiss()
 
+    /** What the delete button would do to a folder, or null if it can't be deleted. */
+    fun deleteKind(folder: Folder): Deleting.Kind? = when {
+        folder.id == OwnLibraries.FAVOURITES -> null
+        OwnLibraries.isOwn(folder.id) -> Deleting.Kind.LIBRARY
+        isCloudAlbum(folder) -> Deleting.Kind.CLOUD_ALBUM
+        deletion.canDelete(folder) -> Deleting.Kind.FOLDER
+        else -> null
+    }
+
+    fun canDelete(song: Song) = deletion.canDelete(song)
+
+    private fun nameOf(folder: Folder) = looks.all.value[folder.id]?.name ?: folder.name
+
+    fun askToDelete(folder: Folder) {
+        val asked = Deleting(deleteKind(folder) ?: return, nameOf(folder), folder)
+        _deleting.value = asked
+        if (asked.onPhone) work(asked) { deletion.plan(folder) }
+    }
+
+    fun askToDelete(song: Song) {
+        val asked = Deleting(Deleting.Kind.SONG, song.title)
+        _deleting.value = asked
+        work(asked) { deletion.plan(song) }
+    }
+
+    private fun work(asked: Deleting, plan: () -> DeletePlan) {
+        viewModelScope.launch {
+            val ready = withContext(Dispatchers.IO) {
+                runCatching {
+                    plan().let { asked.copy(plan = it, alsoIn = it.alsoIn.map(::nameOf).distinct(), place = if (asked.folder == null) deletion.placeOf(it.songs.first().uri).orEmpty().substringBeforeLast('/') else "") }
+                }.getOrNull()
+            }
+            if (_deleting.value === asked) _deleting.value = ready
+            if (ready == null) _state.update { it.copy(failed = true) }
+        }
+    }
+
+    fun stopDeleting() {
+        _deleting.value = null
+    }
+
+    /** [onDeleted] gets the addresses of songs that no longer exist. */
+    fun delete(onDeleted: (Set<String>) -> Unit) {
+        val asked = _deleting.value ?: return
+        if (asked.running) return
+        if (!asked.onPhone) {
+            _deleting.value = null
+            asked.folder?.let(::takeOut)
+            return
+        }
+        val plan = asked.plan ?: return
+        _deleting.value = asked.copy(running = true)
+        viewModelScope.launch {
+            val question = withContext(Dispatchers.IO) { deletion.permission(plan) }
+            if (question != null) _deleting.update { it?.copy(question = question) } else finishDelete(allowed = true, onDeleted)
+        }
+    }
+
+    /** The question has been shown, so turning the phone mustn't show it again. */
+    fun askedAndroid() = _deleting.update { it?.copy(question = null) }
+
+    /** Saying no to Android's question means nothing at all is deleted. */
+    fun finishDelete(allowed: Boolean, onDeleted: (Set<String>) -> Unit) {
+        val asked = _deleting.value ?: return
+        val plan = asked.plan
+        if (!allowed || plan == null) return stopDeleting()
+        viewModelScope.launch {
+            val left = withContext(Dispatchers.IO) { deletion.delete(plan, asked.folder) }
+            val stays = asked.folder != null && left.isEmpty() && withContext(Dispatchers.IO) { deletion.folderStays(asked.folder) }
+            val kept = left.map { it.uri }.toSet()
+            onDeleted((plan.songs.filter { it.uri !in kept } + if (left.isEmpty()) plan.mentions else emptyList()).map { it.uri.toString() }.toSet())
+            summaries.clear()
+            val folder = asked.folder
+            if (folder != null && left.isEmpty()) {
+                looks.all.value.keys.filter { SongDeletion.isInside(it, folder) }.forEach(looks::remove)
+                library.order.folderIds.filter { SongDeletion.isInside(it, folder) }.forEach(library.order::clear)
+                _editing.value = null
+            }
+            _deleting.value = if (left.isEmpty() && !stays) null else asked.copy(running = false, left = left.size, folderStays = stays)
+            // Leaves the folder if it has just been deleted.
+            load(if (folder != null && left.isEmpty()) _state.value.path.takeWhile { it.id != folder.id } else _state.value.path)
+        }
+    }
+
     /** Deletes one of your own libraries, or takes out a cloud album. Its songs stay where they are. */
-    fun takeOut(folder: Folder) {
+    private fun takeOut(folder: Folder) {
         when {
             OwnLibraries.isOwn(folder.id) -> library.own.delete(folder.id)
             isCloudAlbum(folder) -> clouds.removeAlbum(folder.id)
@@ -244,6 +358,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _adding.value = null
         summaries -= folder.id
         refresh()
+    }
+
+    fun toggleFavourite(song: Song) {
+        library.own.toggleFavourite(song)
+        summaries -= OwnLibraries.FAVOURITES
+        val open = _state.value.path.last()
+        if (open == MusicLibrary.HOME || open.id == OwnLibraries.FAVOURITES) refresh()
     }
 
     fun startReordering(folder: Folder, songs: List<Song>) {

@@ -10,7 +10,9 @@ sound and makes an MP3 (or keeps the original M4A, which is faster) with title a
 **Save to…** lets you pick any other folder or cloud drive.
 
 **Playlists.** Paste a YouTube playlist or album link to convert all of it, three songs at a time, with the screen
-off if you like. Each playlist gets its own folder in `Music/Harmony`, and songs you already have are skipped.
+off if you like. Each playlist gets its own folder in `Music/Harmony`, and a song that's
+already on your phone isn't downloaded again: the playlist shows the copy you have. Harmony lists what it left out, with
+**Download these anyway** in case it's wrong. Live versions, covers and remixes count as different songs.
 
 **Spotify playlists.** Paste a public Spotify playlist link, a list of songs, or open an exported CSV file. Harmony
 reads the names, looks for each song on YouTube and shows you what it found before downloading. This takes longer, and
@@ -27,6 +29,16 @@ want; the files stay as they are.
 the cloud, or tap Download to keep it on the phone with the same folders inside. This needs a one-time setup:
 see [CLOUD-SETUP.md](CLOUD-SETUP.md).
 
+**All songs.** The Songs tab lists every song on the phone, in OneDrive and in Google Drive once, with where each copy is.
+Search it, or show only one place or the songs that are on the phone twice. It checks for changes when you open the tab.
+
+**Favourites and shuffle.** Tap the heart next to a song to add it to the Favourites album. Shuffle is next to Play all,
+in the small player and in the full one.
+
+**Deleting.** **Delete from phone**, in an open album, behind the pencil or in a song's menu, deletes the files after asking. It
+says if the songs are also used somewhere else. Android asks too if Harmony didn't save the song itself. Nothing is ever
+deleted from a cloud drive.
+
 **Send to…** hands a song or a whole folder to another app, such as Google Drive. Songs sent to WhatsApp go as files,
 so they keep their names.
 
@@ -42,13 +54,15 @@ controls. Saved songs are in the phone's Files app under Internal storage › Mu
 4. **Covers, own libraries, Spotify playlists and trimming**: done, version 0.4.
 5. **Google Drive and OneDrive**: albums that stream or download, version 0.5. Not yet tried with real accounts.
 6. **Sending playlists straight to OneDrive.**
-7. **Extras**: search, queue, sleep timer.
+7. **No double downloads, all songs in one list, favourites and deleting**: done, version 0.6.
+8. **Extras**: queue, sleep timer.
 
 ## Privacy and safety
 
 - The app asks for internet access and for playing and downloading in the background. Notifications are
   optional. It can't see your contacts, location or accounts.
-- It can only see the songs it saved and the music folder you choose, and can't change your own files.
+- It can only see the songs it saved and the music folder you choose, and can't change your own files. It
+  deletes songs only when you ask and confirm.
 - It checks whether WhatsApp, OneDrive and Google Drive are installed, only to offer them in Send to…
 - Songs in `Music/Harmony` stay if you remove the app. Other apps you've allowed to see your music can see them.
 - Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
@@ -57,6 +71,8 @@ controls. Saved songs are in the phone's Files app under Internal storage › Mu
 - Songs are converted on the phone. There is no Harmony server.
 - Links are rebuilt from the video id, which removes tracking codes.
 - The clipboard is read only when you tap Paste.
+- The list of all your songs, including the names of those in your cloud drives, stays on the phone. Signing out deletes
+  that drive's list.
 - YouTube, GitHub (for converter updates), Spotify (only if you use a Spotify link), and Microsoft and Google (only if
   you sign in to a cloud drive) can see your internet address, as with any website.
 - Converter updates come from the official [yt-dlp](https://github.com/yt-dlp/yt-dlp) releases over HTTPS

@@ -5,8 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import app.mymusic.R
 import app.mymusic.cloud.CloudException
 import app.mymusic.cloud.Clouds
+import app.mymusic.songs.LinkedSongs
 import java.io.IOException
 
 data class Folder(val id: String, val name: String)
@@ -17,6 +19,9 @@ data class Song(val uri: Uri, val fileName: String) {
 
 data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
 
+/** A song on the phone and the name of its folder. */
+data class PhoneFile(val song: Song, val folder: String)
+
 /**
  * Your saved songs, plus the one folder you chose in Android's folder picker. Harmony can't see anything else.
  * Folders are read when opened, so there is no index to build and new songs show up straight away.
@@ -26,6 +31,8 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     private val saved = SavedSongs(context)
     val own = OwnLibraries(context)
     val order = SongOrder(context)
+    val links = LinkedSongs(context)
+    private val favourites = Folder(OwnLibraries.FAVOURITES, context.getString(R.string.favourites))
 
     val hasChosenFolder get() = tree != null
 
@@ -47,7 +54,13 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     private fun ordered(folder: Folder, contents: FolderContents) = contents.copy(songs = order.apply(folder.id, contents.songs))
 
     private fun read(folder: Folder): FolderContents = when (folder) {
-        HOME -> onPhone().let { it.copy(folders = own.folders() + clouds.albums() + it.folders) }
+        HOME -> {
+            val phone = onPhone()
+            val folders = own.folders() + clouds.albums() + phone.folders
+            // A new, empty app shows how to begin instead.
+            val nothing = folders.isEmpty() && phone.songs.isEmpty() && own.favourites.value.isEmpty()
+            phone.copy(folders = if (nothing) emptyList() else listOf(favourites) + folders)
+        }
         SAVED -> saved("")
         else ->
             if (OwnLibraries.isOwn(folder.id)) FolderContents(emptyList(), own.songs(folder.id))
@@ -64,7 +77,55 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
 
     private fun saved(path: String): FolderContents {
         val start = if (path.isEmpty()) SAVED_PREFIX else "$SAVED_PREFIX$path/"
-        return FolderContents(saved.folders(path).map { Folder("$start$it", it) }, saved.list(path))
+        return withLinks(path, FolderContents(saved.folders(path).map { Folder("$start$it", it) }, saved.list(path)))
+    }
+
+    /** Adds songs that belong in this folder but were already somewhere else on the phone. */
+    private fun withLinks(path: String, contents: FolderContents): FolderContents {
+        val start = if (path.isEmpty()) SAVED_PREFIX else "$SAVED_PREFIX$path/"
+        val more = links.folders(path) - contents.folders.map { it.name }.toSet()
+        val folders = if (more.isEmpty()) contents.folders else (contents.folders + more.map { Folder("$start$it", it) }).sortedWith(compareBy(NaturalOrder) { it.name })
+        val linked = links.songs(path).filter { link -> contents.songs.none { it.uri == link.uri } }
+        val songs = if (linked.isEmpty()) contents.songs else (contents.songs + linked).sortedWith(compareBy(NaturalOrder) { it.fileName })
+        return FolderContents(folders, songs)
+    }
+
+    private fun inSaved(path: String): List<PhoneFile> = saved.list(path).map { PhoneFile(it, path.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }) } +
+        saved.folders(path).flatMap { inSaved(if (path.isEmpty()) it else "$path/$it") }
+
+    /** Song files really inside [folder] on the phone, not ones it only points at. */
+    @Throws(IOException::class)
+    fun filesUnder(folder: Folder): List<Song> {
+        if (folder == HOME || OwnLibraries.isOwn(folder.id) || Clouds.isCloud(folder.id)) return emptyList()
+        if (folder == SAVED || folder.id.startsWith(SAVED_PREFIX)) return inSaved(savedPathOf(folder).orEmpty()).map { it.song }
+        val tree = tree ?: throw IOException("No music folder")
+        fun inside(id: String): List<Song> = files(tree, id).let { contents -> contents.folders.flatMap { inside(it.id) } + contents.songs }
+        return inside(folder.id)
+    }
+
+    /** Songs that favourites, your own libraries and playlist folders point at. */
+    fun mentions(): Map<Folder, List<Song>> = (listOf(favourites) + own.folders()).associateWith { own.songs(it.id) } +
+        links.all().map { (path, songs) -> Folder("$SAVED_PREFIX$path", path.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }) to songs }
+
+    val chosenIsPhoneStorage get() = tree?.authority == PHONE_STORAGE
+
+    /** Every song file on the phone that Harmony can see, once each. */
+    fun phoneFiles(): List<PhoneFile> {
+        val tree = tree ?: return inSaved("")
+        val top = DocumentsContract.getTreeDocumentId(tree)
+        val holdsSaved = tree.authority == PHONE_STORAGE && top in aboveSaved
+        fun inChosen(folder: Folder): List<PhoneFile> {
+            // Already listed as saved songs.
+            if (!holdsSaved && tree.authority == PHONE_STORAGE && savedPathOf(folder.id) != null) return emptyList()
+            val contents = try {
+                files(tree, folder.id)
+            } catch (_: IOException) {
+                return emptyList()
+            }
+            return contents.songs.map { PhoneFile(it, folder.name) } + contents.folders.flatMap(::inChosen)
+        }
+        val chosen = inChosen(Folder(top, top.substringAfter(':').substringAfterLast('/')))
+        return if (holdsSaved) chosen else inSaved("") + chosen
     }
 
     /** Every song Harmony can see, for picking from. */
@@ -79,12 +140,18 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
         val id = tree?.let(DocumentsContract::getTreeDocumentId)
         val chosen = if (tree != null && id != null) chosen(tree, id) else FolderContents(emptyList(), emptyList())
         // If the chosen folder already contains Music/Harmony, listing it again would show songs twice.
-        val alreadyInside = tree?.authority == PHONE_STORAGE && id in setOf("primary:", "primary:Music", "primary:Music/${SavedSongs.FOLDER}")
-        if (alreadyInside || saved.isEmpty()) return chosen
+        val alreadyInside = tree?.authority == PHONE_STORAGE && id in aboveSaved
+        if (alreadyInside || saved.isEmpty() && links.folders("").isEmpty()) return chosen
         return chosen.copy(folders = listOf(SAVED) + chosen.folders)
     }
 
     private fun chosen(tree: Uri, folderId: String): FolderContents {
+        val contents = files(tree, folderId)
+        val path = if (tree.authority == PHONE_STORAGE) savedPathOf(folderId) else null
+        return if (path == null) contents else withLinks(path, contents)
+    }
+
+    private fun files(tree: Uri, folderId: String): FolderContents {
         val folders = mutableListOf<Folder>()
         val songs = mutableListOf<Song>()
         query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)) { id, name, type ->
@@ -143,6 +210,22 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
         /** Songs saved by the converter. */
         val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
         const val SAVED_PREFIX = "mymusic:saved/"
+
+        /** Folders that already contain the saved songs. */
+        private val aboveSaved = setOf("primary:", "primary:Music", "primary:${SavedSongs.PLACE}")
+
+        /** "primary:Music/Harmony/Album" is "Album" among the saved songs. Null for folders outside. */
+        internal fun savedPathOf(documentId: String): String? {
+            val top = "primary:${SavedSongs.PLACE}"
+            return if (documentId == top) "" else if (documentId.startsWith("$top/")) documentId.removePrefix("$top/") else null
+        }
+
+        /** Where a folder is inside Music/Harmony, however it was opened. */
+        internal fun savedPathOf(folder: Folder): String? = when {
+            folder == SAVED -> ""
+            folder.id.startsWith(SAVED_PREFIX) -> folder.id.removePrefix(SAVED_PREFIX)
+            else -> savedPathOf(folder.id)
+        }
 
         /** Where a folder is in the phone's internal storage, or null if it isn't there. */
         fun placeOf(folder: Folder): String? = when {

@@ -8,6 +8,8 @@ import app.mymusic.converter.PlaylistDownloader
 import app.mymusic.converter.YouTubeSource
 import app.mymusic.finder.SongFinder
 import app.mymusic.finder.YouTubeFinderSource
+import app.mymusic.library.MusicLibrary
+import app.mymusic.songs.SongIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +18,10 @@ class MyMusicApp : Application() {
     val converter by lazy { Converter(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val clouds by lazy { Clouds(this) }
-    val cloudSource by lazy { CloudSource(this, clouds, YouTubeSource(this, converter)) }
+    val library by lazy { MusicLibrary(this, clouds) }
+    val songs by lazy { SongIndex(this, library, clouds, scope) }
+    val youTube by lazy { YouTubeSource(this, converter, songs, library.links) }
+    val cloudSource by lazy { CloudSource(this, clouds, youTube, library.links, songs) }
     val playlists by lazy { PlaylistDownloader(cloudSource, scope) }
     val finder by lazy { SongFinder(YouTubeFinderSource(converter), scope) }
 }

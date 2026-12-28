@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,7 +74,6 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
     var chosen by remember(editing.folder.id) { mutableStateOf<Int?>(null) }
     // Null once its sticker is gone.
     val selected = chosen?.takeIf { it in look.stickers.indices }
-    var askDelete by remember { mutableStateOf(false) }
     val summary by produceState(viewModel.rememberedSummary(editing.folder), editing.folder.id) { value = viewModel.summary(editing.folder) }
     val own = OwnLibraries.isOwn(editing.folder.id)
     val cloud = viewModel.isCloudAlbum(editing.folder)
@@ -193,23 +191,9 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
             }
             if (editing.photoFailed) Text(stringResource(R.string.cover_photo_failed), color = MaterialTheme.colorScheme.error)
 
-            if (!editing.isNew && (own || cloud)) {
-                TextButton(onClick = { askDelete = true }) {
-                    Text(stringResource(if (cloud) R.string.cloud_remove else R.string.delete_library), color = MaterialTheme.colorScheme.error)
-                }
-            }
+            val kind = if (editing.isNew) null else viewModel.deleteKind(editing.folder)
+            if (kind != null) DeleteButton(kind) { viewModel.askToDelete(editing.folder) }
         }
-    }
-
-    if (askDelete) {
-        AlertDialog(
-            onDismissRequest = { askDelete = false },
-            text = { Text(stringResource(if (cloud) R.string.cloud_remove_question else R.string.delete_library_question)) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.takeOut(editing.folder) }) { Text(stringResource(if (cloud) R.string.cloud_remove else R.string.delete_library)) }
-            },
-            dismissButton = { TextButton(onClick = { askDelete = false }) { Text(stringResource(R.string.cancel)) } },
-        )
     }
 }
 

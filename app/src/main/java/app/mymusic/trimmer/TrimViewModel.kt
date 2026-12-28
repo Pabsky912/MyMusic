@@ -133,7 +133,7 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
                     val into = savedFolderOf(state.song, state.folder)
                     val saved = SavedSongs(app).saveIn(into, named, mimeTypeOf(named.extension))
                     val own = OwnLibraries.isOwn(state.folder.id)
-                    if (own) OwnLibraries(app).add(state.folder.id, listOf(saved))
+                    if (own) (app as MyMusicApp).library.own.add(state.folder.id, listOf(saved))
                     saved.title to if (own) state.folder.name else into.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }
                 }
             }

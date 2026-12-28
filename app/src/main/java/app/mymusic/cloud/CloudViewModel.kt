@@ -118,6 +118,7 @@ class CloudViewModel(private val app: Application) : AndroidViewModel(app) {
         val cloud = _state.value?.cloud ?: return
         job?.cancel()
         clouds.signOut(cloud)
+        getApplication<MyMusicApp>().songs.forget(cloud)
         _state.value = CloudState(cloud)
     }
 

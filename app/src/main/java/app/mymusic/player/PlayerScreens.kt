@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import app.mymusic.R
+import app.mymusic.library.FavouriteButton
+import app.mymusic.library.Song
 import app.mymusic.library.decodeSmall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,7 +54,7 @@ import kotlinx.coroutines.withContext
 
 /** The strip above the tabs. Tap it to open [NowPlaying]. */
 @Composable
-fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit) {
+fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onShuffle: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(8.dp),
@@ -66,6 +68,7 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onPlayPause: () -> Unit, 
                     Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            ShuffleToggle(state, onShuffle)
             IconButton(onClick = onPlayPause) { PlayPauseIcon(state.playing) }
             IconButton(onClick = onNext) { Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next)) }
         }
@@ -73,15 +76,16 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onPlayPause: () -> Unit, 
 }
 
 @Composable
-fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, onClose: () -> Unit) {
+fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Boolean, onFavourite: (Song) -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Start)) {
-                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                state.song?.let { FavouriteButton(it, isFavourite, onFavourite) }
             }
             // The cover takes the space that's left, so the buttons always fit on small screens.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -105,9 +109,7 @@ fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, onClose: () -> Un
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = viewModel::toggleShuffle) {
-                    ModeIcon(R.drawable.ic_shuffle, if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off, state.shuffle)
-                }
+                ShuffleToggle(state, viewModel::toggleShuffle)
                 IconButton(onClick = viewModel::previous) {
                     Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous), Modifier.size(36.dp))
                 }
@@ -127,6 +129,11 @@ fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, onClose: () -> Un
             }
         }
     }
+}
+
+@Composable
+private fun ShuffleToggle(state: PlayerState, onClick: () -> Unit) {
+    IconButton(onClick) { ModeIcon(R.drawable.ic_shuffle, if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off, state.shuffle) }
 }
 
 @Composable

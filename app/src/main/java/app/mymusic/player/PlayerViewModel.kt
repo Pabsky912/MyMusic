@@ -2,6 +2,8 @@ package app.mymusic.player
 
 import android.app.Application
 import android.content.ComponentName
+import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.update
 
 data class PlayerState(
     val songId: String? = null,
+    /** The file name it was started with. */
+    val fileName: String? = null,
     val title: String = "",
     val artist: String? = null,
     val cover: ByteArray? = null,
@@ -30,7 +34,9 @@ data class PlayerState(
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val failedTitle: String? = null,
-)
+) {
+    val song get() = if (songId != null && fileName != null) Song(Uri.parse(songId), fileName) else null
+}
 
 /** Connects the screens to [PlayerService]. */
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -69,6 +75,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissFailure() = _state.update { it.copy(failedTitle = null) }
 
+    /** Takes deleted songs out of the queue. */
+    fun forget(songs: Set<String>) = withPlayer { player ->
+        for (index in player.mediaItemCount - 1 downTo 0) if (player.getMediaItemAt(index).mediaId in songs) player.removeMediaItem(index)
+    }
+
     fun next() = withPlayer { it.seekToNext() }
 
     fun previous() = withPlayer { it.seekToPrevious() }
@@ -96,7 +107,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun item(song: Song) = MediaItem.Builder()
         .setMediaId(song.uri.toString())
         // Artist and cover are read from the file when it plays.
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setExtras(Bundle().apply { putString(FILE_NAME, song.fileName) }).build())
         .build()
 
     private fun withPlayer(action: (MediaController) -> Unit) {
@@ -108,6 +119,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val metadata = player.mediaMetadata
         it.copy(
             songId = player.currentMediaItem?.mediaId,
+            fileName = player.currentMediaItem?.mediaMetadata?.extras?.getString(FILE_NAME),
             title = metadata.title?.toString().orEmpty(),
             artist = metadata.artist?.toString(),
             cover = metadata.artworkData,
@@ -119,4 +131,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() = MediaController.releaseFuture(connection)
+
+    private companion object {
+        const val FILE_NAME = "fileName"
+    }
 }

@@ -7,10 +7,13 @@ import app.mymusic.converter.ConversionException
 import app.mymusic.converter.Playlist
 import app.mymusic.converter.PlaylistDownloader
 import app.mymusic.converter.Problem
+import app.mymusic.converter.YouTubeSource
 import app.mymusic.library.Folder
 import app.mymusic.library.FolderContents
 import app.mymusic.library.SavedSongs
 import app.mymusic.library.Song
+import app.mymusic.songs.LinkedSongs
+import app.mymusic.songs.SongIndex
 import app.mymusic.trimmer.TrimViewModel.Companion.mimeTypeOf
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
@@ -18,17 +21,24 @@ import java.io.IOException
 import java.util.UUID
 
 /** Downloads cloud songs to Music/Harmony as they are, and hands everything else to [youTube]. */
-class CloudSource(context: Context, private val clouds: Clouds, private val youTube: PlaylistDownloader.Source) : PlaylistDownloader.Source by youTube {
+class CloudSource(context: Context, private val clouds: Clouds, private val youTube: YouTubeSource, private val links: LinkedSongs, private val index: SongIndex) : PlaylistDownloader.Source by youTube {
     private val library = SavedSongs(context)
     private val temporary = File(context.cacheDir, "cloud-downloads")
 
     /** Which cloud song became which saved song, so downloading an album again only fetches what's new. */
     private val saved = context.getSharedPreferences("saved_cloud", Context.MODE_PRIVATE)
 
-    override fun isSaved(songId: String): Boolean {
-        if (!isCloud(songId)) return youTube.isSaved(songId)
-        return saved.getString(songId, null)?.let { library.exists(Uri.parse(it)) } ?: false
+    override fun owned(songs: List<Playlist.Entry>, isCancelled: () -> Boolean) =
+        youTube.owned(songs.map(::withFacts), isCancelled) { if (isCloud(it.id)) savedFrom(it.id) else youTube.savedFrom(it.id) }
+
+    /** The song list may know a cloud song's artist and length without opening it. */
+    private fun withFacts(song: Playlist.Entry): Playlist.Entry {
+        val facts = (if (isCloud(song.id)) index.cloudFacts(song.id) else null) ?: return song
+        return song.copy(artist = facts.artist, seconds = facts.seconds, bytes = facts.bytes)
     }
+
+    private fun savedFrom(id: String): Song? =
+        saved.getString(id, null)?.let(Uri::parse)?.let { uri -> library.nameOf(uri)?.let { Song(uri, it) } }
 
     override fun convertAndSave(song: Playlist.Entry, folder: String, format: AudioFormat, processId: String, isCancelled: () -> Boolean) {
         if (!isCloud(song.id)) return youTube.convertAndSave(song, folder, format, processId, isCancelled)
@@ -43,6 +53,7 @@ class CloudSource(context: Context, private val clouds: Clouds, private val youT
                 throw ConversionException(Problem.SAVE, e.message)
             }
             saved.edit().putString(song.id, result.uri.toString()).apply()
+            links.remove(song.path.orEmpty(), song.id)
         } finally {
             dir.deleteRecursively()
         }

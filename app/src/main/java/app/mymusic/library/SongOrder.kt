@@ -15,6 +15,8 @@ class SongOrder(context: Context) {
 
     fun clear(folderId: String) = prefs.edit { remove(folderId) }
 
+    val folderIds: Set<String> get() = prefs.all.keys
+
     fun apply(folderId: String, songs: List<Song>): List<Song> {
         val order = prefs.getString(folderId, null) ?: return songs
         return arranged(songs, json.readTree(order).map { it.asText() }) { it.uri.toString() }

@@ -64,10 +64,19 @@ class SavedSongs(context: Context) {
 
     fun isEmpty(): Boolean = query("${Media.RELATIVE_PATH} LIKE ?", "$PATH%") { uri, _, _ -> uri }.isEmpty()
 
-    fun exists(song: Uri): Boolean = try {
-        resolver.query(song, arrayOf(Media._ID), null, null, null)?.use { it.count > 0 } ?: false
+    fun exists(song: Uri): Boolean = nameOf(song) != null
+
+    /** Null if the song has been deleted. */
+    fun nameOf(song: Uri): String? = detail(song, Media.DISPLAY_NAME)
+
+    /** Which folder in Music/Harmony a saved song is in. Null for songs elsewhere. */
+    fun folderOf(song: Uri): String? =
+        if (SUPPORTED) detail(song, Media.RELATIVE_PATH)?.takeIf { it.startsWith(PATH) }?.removePrefix(PATH)?.trimEnd('/') else null
+
+    private fun detail(song: Uri, column: String): String? = try {
+        resolver.query(song, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(column)) else null }
     } catch (_: RuntimeException) {
-        false
+        null
     }
 
     private fun <T> query(filter: String, argument: String, read: (uri: Uri, name: String, path: String) -> T): List<T> {

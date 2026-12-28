@@ -80,6 +80,8 @@ fun LibraryScreen(
     playingId: String?,
     onPlay: (songs: List<Song>, start: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
+    /** Songs that are gone, so they can leave the player's queue. */
+    onDeleted: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,6 +99,8 @@ fun LibraryScreen(
         onPauseOrDispose { }
     }
     val looks by viewModel.looks.all.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val editing by viewModel.editing.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
     val reordering by viewModel.reordering.collectAsStateWithLifecycle()
@@ -123,6 +127,7 @@ fun LibraryScreen(
         }, onPlay, modifier)
         return
     }
+    deleting?.let { DeleteDialog(it, viewModel, onDeleted) }
     editing?.let {
         LookEditor(it, viewModel, modifier)
         return
@@ -178,13 +183,17 @@ fun LibraryScreen(
                             if (contents.songs.size > 1) {
                                 OutlinedButton(onClick = { viewModel.startReordering(folder, contents.songs) }) { Text(stringResource(R.string.change_order)) }
                             }
+                            viewModel.deleteKind(folder)?.let { kind -> DeleteButton(kind) { viewModel.askToDelete(folder) } }
                         }
                     }
                 }
                 MusicLibrary.placeOf(folder)?.let { wide("place") { ShowInFiles(it, Modifier.padding(bottom = 8.dp)) } }
                 if (cloud != null && (downloading.running || downloading.finished || downloading.problem != null)) {
                     wide("downloading") {
-                        Box(Modifier.padding(bottom = 16.dp)) { PlaylistCard(downloading, viewModel::cancelDownload, viewModel::dismissDownload) }
+                        Box(Modifier.padding(bottom = 16.dp)) { PlaylistCard(downloading, viewModel::cancelDownload, viewModel::dismissDownload, onDownloadAlike = {
+                            viewModel.downloadAlike()
+                            DownloadService.start(context)
+                        }) }
                     }
                 }
                 val problem = state.cloudProblem
@@ -200,7 +209,7 @@ fun LibraryScreen(
                 if (empty) {
                     if (problem == null) wide("empty") {
                         when {
-                            own -> Message(R.string.library_empty)
+                            own -> Message(if (folder.id == OwnLibraries.FAVOURITES) R.string.favourites_empty else R.string.library_empty)
                             state.hasChosenFolder || inside -> Message(R.string.folder_empty)
                             else -> Message(R.string.library_welcome, R.string.choose_folder, choose)
                         }
@@ -209,7 +218,7 @@ fun LibraryScreen(
                     wide("buttons") {
                         Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
-                            OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
+                            ShuffleButton { viewModel.collect(onShuffle) }
                             if (!inside) AddButton(onNewLibrary = viewModel::newLibrary, onCloud = clouds::open)
                             else if (cloud != null) TextButton(onClick = { download() }, enabled = !downloading.running) { Text(stringResource(R.string.download)) }
                             else TextButton(onClick = {
@@ -230,11 +239,14 @@ fun LibraryScreen(
                         song,
                         viewModel.songInfo,
                         highlighted = song.uri.toString() == playingId,
+                        favourite = song.uri.toString() in favourites,
+                        onFavourite = viewModel::toggleFavourite,
                         onPlay = { onPlay(contents.songs, index) },
                         onTrim = { trimmer.open(song, folder) },
                         onSend = { viewModel.send(listOf(song)) },
                         onDownload = if (downloading.running) null else ({ download(song) }),
                         onRemove = if (own) ({ viewModel.removeFromOwn(folder, song) }) else null,
+                        onDelete = if (viewModel.canDelete(song)) ({ viewModel.askToDelete(song) }) else null,
                     )
                 }
             }
@@ -287,7 +299,7 @@ private fun describe(folder: Folder, summary: FolderSummary?): String =
 private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewModel: LibraryViewModel, onOpen: () -> Unit, onEdit: () -> Unit) {
     val summary = rememberSummary(folder, viewModel)
     Column(Modifier.clip(coverShape).clickable(onClick = onOpen).padding(bottom = 16.dp)) {
-        FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
+        FolderCover(look ?: FolderLook.first(folder.id), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -358,7 +370,7 @@ private fun FolderTop(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
+        FolderCover(look ?: FolderLook.first(folder.id), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(describe(folder, summary), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -374,11 +386,14 @@ private fun SongRow(
     song: Song,
     reader: SongInfoReader,
     highlighted: Boolean,
+    favourite: Boolean,
+    onFavourite: (Song) -> Unit,
     onPlay: () -> Unit,
     onTrim: () -> Unit,
     onSend: () -> Unit,
     onDownload: (() -> Unit)?,
     onRemove: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val cloud = Clouds.cloudOf(song.uri)
@@ -409,6 +424,7 @@ private fun SongRow(
                 )
             }
         }
+        FavouriteButton(song, favourite, onFavourite)
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
@@ -434,6 +450,12 @@ private fun SongRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_library)) }, onClick = {
                         menuOpen = false
                         onRemove()
+                    })
+                }
+                if (onDelete != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_from_phone), color = MaterialTheme.colorScheme.error) }, onClick = {
+                        menuOpen = false
+                        onDelete()
                     })
                 }
             }

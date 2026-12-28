@@ -11,7 +11,8 @@ These steps come from the companies' own pages in December 2026. Buttons may hav
 ## OneDrive (personal Microsoft account)
 
 1. Open <https://portal.azure.com> and sign in. Microsoft may ask you to create a free Azure account first, and may ask
-   for a card to check who you are. Registering an app costs nothing.
+   for a card to check who you are. Registering an app costs nothing, and neither does playing your music. If Microsoft
+   offers to upgrade the account to a paid one, say no: Harmony doesn't need it.
 2. Search for **App registrations** and choose **New registration**.
 3. Name it `Harmony`, choose **Personal accounts only**, leave the redirect address empty and choose **Register**.
 4. Open **Authentication**, choose **Add a platform**, then **Android**. Enter the **package name** and **signature

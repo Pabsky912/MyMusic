@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -39,8 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusic.R
@@ -156,6 +159,8 @@ private fun Setup(cloud: Cloud, viewModel: CloudViewModel) {
         Text(stringResource(R.string.cloud_setup_why, if (cloud == Cloud.ONEDRIVE) "Microsoft" else "Google"))
         if (cloud == Cloud.ONEDRIVE) {
             Text(stringResource(R.string.setup_microsoft_1))
+            CopyLine(stringResource(R.string.setup_link), "https://portal.azure.com", isLink = true)
+            Text(stringResource(R.string.setup_microsoft_cost), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.setup_microsoft_2))
             Text(stringResource(R.string.setup_microsoft_3))
             CopyLine(stringResource(R.string.setup_package), identity.packageName)
@@ -178,6 +183,7 @@ private fun Setup(cloud: Cloud, viewModel: CloudViewModel) {
             Button(onClick = { wrong = !viewModel.saveAppId(text) }) { Text(stringResource(R.string.save)) }
         } else {
             Text(stringResource(R.string.setup_google_1))
+            CopyLine(stringResource(R.string.setup_link), "https://console.cloud.google.com/auth/overview/personal", isLink = true)
             Text(stringResource(R.string.setup_google_2))
             Text(stringResource(R.string.setup_google_3))
             CopyLine(stringResource(R.string.setup_package), identity.packageName)
@@ -189,12 +195,15 @@ private fun Setup(cloud: Cloud, viewModel: CloudViewModel) {
 }
 
 @Composable
-private fun CopyLine(label: String, value: String) {
+private fun CopyLine(label: String, value: String, isLink: Boolean = false) {
     val context = LocalContext.current
+    val browser = LocalUriHandler.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        // Without a browser the address can still be copied.
+        Column(Modifier.weight(1f).then(if (isLink) Modifier.clickable { runCatching { browser.openUri(value) } } else Modifier)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+            if (isLink) Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+            else SelectionContainer { Text(value, style = MaterialTheme.typography.bodyMedium) }
         }
         TextButton(onClick = {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import app.mymusic.MyMusicApp
 import app.mymusic.finder.SpotifyLink
 import app.mymusic.library.Song
+import app.mymusic.songs.Copy
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,12 @@ data class ConverterState(
     val savedSong: Song? = null,
     val problem: Problem? = null,
     val problemDetail: String? = null,
+    /** The song this link already gave you, so converting waits for you to insist. */
+    val owned: Song? = null,
+    /** A song on the phone that looks the same as the finished one. */
+    val alike: Copy? = null,
+    /** Where [song] came from. Unknown if Android closed the app in between. */
+    val videoId: String? = null,
 ) {
     val busy get() = step != null
 }
@@ -57,7 +64,7 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onFormatChanged(format: AudioFormat) = _state.update { it.copy(format = format) }
 
-    fun onLinkChanged(link: String) = _state.update { it.copy(link = link, problem = null, problemDetail = null, savedName = null, savedSong = null) }
+    fun onLinkChanged(link: String) = _state.update { it.copy(link = link, problem = null, problemDetail = null, savedName = null, savedSong = null, owned = null) }
 
     /** A link shared from another app is filled in, never started: you decide when to convert. */
     fun onLinkShared(text: String) {
@@ -66,7 +73,8 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
         else if (!_state.value.busy) onLinkChanged(YouTubeLink.clean(text) ?: text.take(500))
     }
 
-    fun convert() {
+    /** Stops at songs you already have, unless [anyway]. */
+    fun convert(anyway: Boolean = false) {
         if (_state.value.busy) return
         val format = _state.value.format
         val link = YouTubeLink.parse(_state.value.link)
@@ -74,10 +82,16 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
             _state.update { it.copy(problem = Problem.BAD_LINK, problemDetail = null) }
             return
         }
+        val video = link.substringAfter("v=")
         val job = UUID.randomUUID().toString()
         currentJob = job
         _state.update { ConverterState(link = it.link, format = format, step = Step.PREPARING) }
         viewModelScope.launch(Dispatchers.IO) {
+            val owned = if (anyway) null else app.youTube.savedFrom(video)
+            if (owned != null) {
+                _state.update { if (currentJob == job) ConverterState(link = it.link, format = format, owned = owned) else ConverterState(link = it.link, format = format) }
+                return@launch
+            }
             val result = runCatching {
                 converter.convert(link, format, job, isCancelled = { currentJob != job }) { step, progress ->
                     _state.update { if (currentJob == job) it.copy(step = step, progress = progress) else it }
@@ -92,8 +106,12 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
                     error is ConversionException ->
                         ConverterState(link = old.link, format = format, problem = error.problem, problemDetail = error.detail)
                     error != null -> ConverterState(link = old.link, format = format, problem = Problem.UNKNOWN, problemDetail = error.message)
-                    else -> ConverterState(format = format, song = result.getOrThrow())
+                    else -> ConverterState(format = format, song = result.getOrThrow(), videoId = video)
                 }
+            }
+            result.getOrNull()?.takeIf { !cancelled }?.let { file ->
+                val alike = runCatching { app.songs.onPhone(app.songs.read(file)) }.getOrNull()
+                _state.update { if (it.song == file) it.copy(alike = alike) else it }
             }
             if (result.isSuccess) converter.updateIfDue()
         }
@@ -153,7 +171,12 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    fun saveToLibrary() = save(converter::saveToLibrary)
+    fun saveToLibrary() {
+        val video = _state.value.videoId
+        save { file -> converter.saveToLibrary(file).also { if (video != null) app.youTube.remember(video, it) } }
+    }
+
+    fun downloadAlike() = playlists.startAlike()
 
     private fun save(store: (File) -> Song?) {
         val song = _state.value.song ?: return

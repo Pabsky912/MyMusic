@@ -23,6 +23,7 @@ import app.mymusic.cloud.CloudViewModel
 import app.mymusic.converter.ConverterViewModel
 import app.mymusic.library.LibraryViewModel
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.songs.SongsViewModel
 import app.mymusic.trimmer.TrimViewModel
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val library: LibraryViewModel by viewModels()
     private val cloud: CloudViewModel by viewModels()
     private val trimmer: TrimViewModel by viewModels()
+    private val songs: SongsViewModel by viewModels()
     private val player: PlayerViewModel by viewModels()
     private var sharedLinks by mutableIntStateOf(0)
     private var cloudReturns by mutableIntStateOf(0)
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
-        setContent { MyMusicTheme { AppScreen(library, cloud, trimmer, player, converter, sharedLinks, cloudReturns) } }
+        setContent { MyMusicTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns) } }
     }
 
     override fun onNewIntent(intent: Intent) {
