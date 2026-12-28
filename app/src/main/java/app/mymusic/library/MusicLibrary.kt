@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import app.mymusic.cloud.CloudException
+import app.mymusic.cloud.Clouds
 import java.io.IOException
 
 data class Folder(val id: String, val name: String)
@@ -19,10 +21,11 @@ data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
  * Your saved songs, plus the one folder you chose in Android's folder picker. Harmony can't see anything else.
  * Folders are read when opened, so there is no index to build and new songs show up straight away.
  */
-class MusicLibrary(context: Context) {
+class MusicLibrary(context: Context, private val clouds: Clouds) {
     private val resolver = context.contentResolver
     private val saved = SavedSongs(context)
     val own = OwnLibraries(context)
+    val order = SongOrder(context)
 
     val hasChosenFolder get() = tree != null
 
@@ -39,20 +42,36 @@ class MusicLibrary(context: Context) {
     }
 
     @Throws(IOException::class)
-    fun contents(folder: Folder): FolderContents = when (folder) {
-        HOME -> onPhone().let { it.copy(folders = own.folders() + it.folders) }
-        SAVED -> FolderContents(saved.folders().map { Folder("$SAVED_PREFIX$it", it) }, saved.list())
+    fun contents(folder: Folder): FolderContents = ordered(folder, read(folder))
+
+    private fun ordered(folder: Folder, contents: FolderContents) = contents.copy(songs = order.apply(folder.id, contents.songs))
+
+    private fun read(folder: Folder): FolderContents = when (folder) {
+        HOME -> onPhone().let { it.copy(folders = own.folders() + clouds.albums() + it.folders) }
+        SAVED -> saved("")
         else ->
             if (OwnLibraries.isOwn(folder.id)) FolderContents(emptyList(), own.songs(folder.id))
-            else if (folder.id.startsWith(SAVED_PREFIX)) FolderContents(emptyList(), saved.list(folder.id.removePrefix(SAVED_PREFIX)))
+            else if (Clouds.isCloud(folder.id)) clouds.contents(folder)
+            else if (folder.id.startsWith(SAVED_PREFIX)) saved(folder.id.removePrefix(SAVED_PREFIX))
             else chosen(tree ?: throw IOException("No music folder"), folder.id)
+    }
+
+    /** Quick look at a folder, using what a cloud drive showed last time if possible. */
+    @Throws(IOException::class)
+    fun glance(folder: Folder): FolderContents = remembered(folder) ?: contents(folder)
+
+    fun remembered(folder: Folder): FolderContents? = if (Clouds.isCloud(folder.id)) clouds.remembered(folder)?.let { ordered(folder, it) } else null
+
+    private fun saved(path: String): FolderContents {
+        val start = if (path.isEmpty()) SAVED_PREFIX else "$SAVED_PREFIX$path/"
+        return FolderContents(saved.folders(path).map { Folder("$start$it", it) }, saved.list(path))
     }
 
     /** Every song Harmony can see, for picking from. */
     @Throws(IOException::class)
     fun allSongs(): List<Song> {
         val top = onPhone()
-        return top.folders.flatMap(::songsUnder) + top.songs
+        return top.folders.flatMap(::songsUnder) + top.songs + clouds.rememberedSongs()
     }
 
     private fun onPhone(): FolderContents {
@@ -81,9 +100,25 @@ class MusicLibrary(context: Context) {
     /** Every song in [folder] and the folders inside it, in the order they're shown. */
     @Throws(IOException::class)
     fun songsUnder(folder: Folder): List<Song> {
-        val contents = contents(folder)
+        val seen = mutableSetOf<String>()
+        fun inside(folder: Folder): List<Song> {
+            // Google Drive's shortcuts can lead back to a folder further up.
+            if (!seen.add(folder.id)) return emptyList()
+            val contents = contents(folder)
+            return contents.folders.flatMap(::inside) + contents.songs
+        }
         // Your own libraries repeat songs that are in folders too.
-        return (contents.folders.flatMap(::songsUnder) + contents.songs).distinctBy { it.uri }
+        if (folder != HOME) return inside(folder).distinctBy { it.uri }
+        val home = contents(HOME)
+        val inFolders = home.folders.flatMap {
+            try {
+                inside(it)
+            } catch (e: CloudException) {
+                // The songs on the phone still play without internet.
+                emptyList()
+            }
+        }
+        return (inFolders + home.songs).distinctBy { it.uri }
     }
 
     private fun <T> query(uri: Uri, read: (id: String, name: String, type: String) -> T): List<T> {

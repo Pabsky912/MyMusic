@@ -19,13 +19,19 @@ import java.io.IOException
 class SavedSongs(context: Context) {
     private val resolver = context.contentResolver
 
+    /** Saves to a folder named after [folder], such as a playlist's title. */
     @RequiresApi(Build.VERSION_CODES.Q)
     @Throws(IOException::class)
-    fun save(file: File, mimeType: String, folder: String = ""): Song {
+    fun save(file: File, mimeType: String, folder: String = ""): Song = saveIn(cleanFolder(folder), file, mimeType)
+
+    /** Saves to exactly [path], such as "Album/CD 1". Every part must have been through [cleanFolder]. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Throws(IOException::class)
+    fun saveIn(path: String, file: File, mimeType: String): Song {
         val details = ContentValues().apply {
             put(Media.DISPLAY_NAME, file.name)
             put(Media.MIME_TYPE, mimeType)
-            put(Media.RELATIVE_PATH, pathOf(cleanFolder(folder)))
+            put(Media.RELATIVE_PATH, pathOf(path))
             put(Media.IS_PENDING, 1)
         }
         val uri = try {
@@ -49,9 +55,11 @@ class SavedSongs(context: Context) {
         query("${Media.RELATIVE_PATH} = ?", pathOf(folder)) { uri, name, _ -> Song(uri, name) }
             .sortedWith(compareBy(NaturalOrder) { it.fileName })
 
-    /** One folder for each playlist. */
-    fun folders(): List<String> =
-        query("${Media.RELATIVE_PATH} LIKE ?", "$PATH%") { _, _, path -> path.removePrefix(PATH).substringBefore('/') }
+    /** The names of the folders directly in [parent]: one for each playlist, or the folders inside an album. */
+    fun folders(parent: String = ""): List<String> =
+        query("${Media.RELATIVE_PATH} LIKE ?", "${pathOf(parent)}%") { _, _, path -> path }
+            // "_" in a name matches any letter in the query.
+            .filter { it.startsWith(pathOf(parent)) }.map { it.removePrefix(pathOf(parent)).substringBefore('/') }
             .filter { it.isNotEmpty() }.distinct().sortedWith(NaturalOrder)
 
     fun isEmpty(): Boolean = query("${Media.RELATIVE_PATH} LIKE ?", "$PATH%") { uri, _, _ -> uri }.isEmpty()

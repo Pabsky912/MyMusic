@@ -40,6 +40,7 @@ class TrimmerTest {
         assertEquals(185_250L, parseTime("3:05,25"))
         for (wrong in listOf("", "1:75", "a", "1:", "-3")) assertEquals(wrong, null, parseTime(wrong))
         assertEquals("Road Trip", TrimViewModel.harmonyFolderIn("primary:Music/Harmony/Road Trip/Song.mp3"))
+        assertEquals("Album/CD 1", TrimViewModel.harmonyFolderIn("primary:Music/Harmony/Album/CD 1/Song.mp3"))
         assertEquals("", TrimViewModel.harmonyFolderIn("primary:Music/Harmony/Song.mp3"))
         assertEquals("", TrimViewModel.harmonyFolderIn("primary:Music/Rock/Song.mp3"))
     }

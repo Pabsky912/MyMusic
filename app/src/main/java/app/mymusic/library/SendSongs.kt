@@ -8,8 +8,11 @@ import android.net.Uri
 
 /** An app that needs songs handed over in its own way. */
 enum class SendTarget(val label: String, val packageName: String, val asFiles: Boolean) {
+    // WhatsApp renames songs it plays in the chat, so there's a choice.
     WHATSAPP("WhatsApp", "com.whatsapp", asFiles = true),
+    WHATSAPP_AUDIO("WhatsApp", "com.whatsapp", asFiles = false),
     WHATSAPP_BUSINESS("WhatsApp Business", "com.whatsapp.w4b", asFiles = true),
+    WHATSAPP_BUSINESS_AUDIO("WhatsApp Business", "com.whatsapp.w4b", asFiles = false),
     ONEDRIVE("OneDrive", "com.microsoft.skydrive", asFiles = false),
     GOOGLE_DRIVE("Google Drive", "com.google.android.apps.docs", asFiles = false),
 }
@@ -32,7 +35,8 @@ object SendSongs {
 
     private fun intentFor(context: Context, songs: List<Song>, target: SendTarget): Intent? {
         // Apps differ in which description they accept, so try the most exact first.
-        val types = if (target.asFiles) listOf(SongFileProvider.FILE_TYPE, "*/*") else listOf("audio/*", "*/*")
+        val exact = if (target.asFiles) songs.map { SongFileProvider.typeOf(it.fileName) }.distinct().singleOrNull() else "audio/*"
+        val types = listOfNotNull(exact, "*/*")
         return types.map { intent(songs, it, target.asFiles).setPackage(target.packageName) }
             .firstOrNull { it.resolveActivity(context.packageManager) != null }
     }

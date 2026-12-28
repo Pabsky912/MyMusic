@@ -11,7 +11,7 @@
     <!-- Downloading a playlist with the screen off, and showing its progress if you allow it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The player library asks for this, but playing files on the phone doesn't need it. -->
+    <!-- The player library asks for this, but Harmony works without it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Lets Send to… check whether these apps are on the phone. Harmony can't see any others. -->
@@ -40,6 +40,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Brings you back from Microsoft's sign-in page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="msauth" android:host="app.mymusic" />
             </intent-filter>
             <!-- Lets you tap Share > Harmony in the YouTube app. -->
             <intent-filter>

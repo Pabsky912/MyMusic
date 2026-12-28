@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
 import app.mymusic.library.SavedSongs
+import app.mymusic.library.ShowInFiles
 import app.mymusic.finder.FinderState
 import app.mymusic.finder.ReviewScreen
 import app.mymusic.library.Song
@@ -96,6 +97,7 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
 
         state.savedName?.let {
             Text(stringResource(R.string.saved, it), color = MaterialTheme.colorScheme.primary)
+            if (state.savedSong != null) ShowInFiles("")
             state.savedSong?.let { song -> OutlinedButton(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) } }
         }
         state.problem?.let { ProblemMessage(it, state.problemDetail) }
@@ -218,7 +220,7 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
 }
 
 @Composable
-private fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Unit) {
+fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(state.title.ifEmpty { stringResource(R.string.playlist) }, style = MaterialTheme.typography.titleMedium)
@@ -233,6 +235,7 @@ private fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: 
                 Text(stringResource(R.string.playlist_background), style = MaterialTheme.typography.bodySmall)
             } else if (state.total > 0) {
                 Text(stringResource(R.string.playlist_saved, state.saved + state.skipped, state.total))
+                if (state.saved + state.skipped > 0) ShowInFiles("")
             }
             if (state.failed.isNotEmpty()) {
                 Text(
@@ -297,6 +300,7 @@ private fun ProblemMessage(problem: Problem, detail: String?) {
         Problem.NEEDS_ANDROID_10 -> R.string.error_needs_android_10
         Problem.EMPTY_PLAYLIST -> R.string.error_empty_playlist
         Problem.SPOTIFY_UNREADABLE -> R.string.error_spotify
+        Problem.CLOUD_SIGN_IN -> R.string.error_cloud_sign_in
         Problem.SAVE -> R.string.error_save
         Problem.UNKNOWN -> R.string.error_unknown
     }

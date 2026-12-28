@@ -1,7 +1,7 @@
 # Harmony: guide for AI assistants
 
 Harmony is a private Android music app for one person's own use. It turns YouTube songs and playlists into audio
-files on the phone, looks up Spotify playlists on YouTube, and plays, organises, trims and shares the results.
+files on the phone, looks up Spotify playlists on YouTube, streams albums from OneDrive and Google Drive, and plays, organises, trims and shares the results.
 It was first called MyMusic, so the repository, the package `app.mymusic` and some class names still say that.
 
 ## Rules the owner cares about
@@ -23,17 +23,19 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 
 | Place | What it does |
 | --- | --- |
-| `MyMusicApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder` |
+| `MyMusicApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder`, `clouds` |
 | `MainActivity.kt`, `AppScreen.kt` | Receives shared links; the Library and Convert tabs, mini player, full player |
 | `converter/Converter.kt` | Runs yt-dlp and ffmpeg: one song, a playlist's contents, or searches |
 | `converter/EngineUpdater.kt` | Updates yt-dlp from its GitHub releases, checking the SHA-256 |
 | `converter/YouTubeLink.kt` | Accepts only YouTube links and rebuilds them from their id |
 | `converter/PlaylistDownloader.kt` | Queue of three songs at a time; `YouTubeSource` does the real work |
-| `converter/DownloadService.kt` | Keeps a playlist downloading with the screen off |
+| `converter/DownloadService.kt` | Keeps a playlist or album downloading with the screen off |
 | `converter/ProcessTree.kt` | Finds yt-dlp's helper programs, so Cancel stops those too |
+| `cloud/` | OneDrive and Google Drive (see below) |
 | `finder/` | Spotify playlists and song lists (see below) |
 | `library/MusicLibrary.kt` | Lists folders and songs from three places (see below) |
 | `library/SavedSongs.kt` | Saves to and lists `Music/Harmony/<playlist>/` through MediaStore (Android 10+) |
+| `library/SongOrder.kt`, `ReorderScreen.kt` | The order the owner drags songs into, kept for each folder |
 | `library/OwnLibraries.kt` | Libraries the owner puts together; they only point at songs |
 | `library/FolderLook.kt`, `FolderCover.kt`, `LookEditor.kt` | Names, square covers and stickers |
 | `library/SongInfo.kt` | Reads covers and artists from song files, with a cache |
@@ -47,7 +49,8 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 the caller and deletes the folder. Songs run side by side under a read lock; replacing yt-dlp takes the write lock.
 If something fails for an unknown reason, yt-dlp is updated once and the song is tried again.
 
-**Folders.** A `Folder` has an id: `mymusic:home`, `mymusic:saved`, `mymusic:saved/<name>`, `mymusic:own/<uuid>`, or
+**Folders.** A `Folder` has an id: `mymusic:home`, `mymusic:saved`, `mymusic:saved/<name>`, `mymusic:own/<uuid>`,
+`mymusic:cloud/<service>/<item id>`, or
 a document id inside the one folder the owner picked. If the picked folder already contains `Music/Harmony`, it isn't
 listed twice. Access to the picked folder is read-only.
 
@@ -58,8 +61,21 @@ searches for each song and scores the results: it wants the original recording, 
 wrong lengths lose points. Anything uncertain is marked, and nothing downloads until the owner has seen the list.
 Songs are saved under the song's own title, with the artist in the tags.
 
-**Sharing.** WhatsApp renames anything it gets as audio to `AUD-…`. Songs for WhatsApp therefore go through
-`SongFileProvider` as plain files. Other apps get the normal audio address.
+**Cloud drives.** `CloudDrive` lists folders and gives addresses for songs; `Clouds` turns those into folders and songs
+(`harmony-cloud://<service>/<id>`), and remembers each folder's list so it shows without internet. `CloudDataSource`
+lets the player stream them. Microsoft's song addresses run out after an hour, so a refused one is asked for again.
+`CloudSource` downloads folders through the same queue as playlists. Access is read-only.
+
+- *Microsoft:* `MicrosoftAccount` signs in through the phone's browser (code flow with PKCE) and comes back to
+  `msauth://app.mymusic/<signature hash>`. The owner registers the app and pastes its id into Harmony. `Range` works on
+  `@microsoft.graph.downloadUrl`, not on `/content`.
+- *Google:* `GoogleAccount` uses `AuthorizationClient`, because Android apps can't use custom-scheme redirects. Google
+  recognises the app by package name and signing key, so there is no id to enter.
+- `CLOUD-SETUP.md` has the owner's steps. The real services had not been tried from this code when it was written.
+
+**Sharing.** WhatsApp renames anything it gets as audio to `AUD-…`, and showed `application/octet-stream` as "BIN". Songs
+for WhatsApp therefore go through `SongFileProvider` with labels like `application/x-mp3`. Other apps get the normal
+audio address.
 
 **Trimming.** `Trimmer` copies the song to the cache and uses the converter's ffmpeg. Without fades the sound is copied
 without encoding, so it loses nothing. The song is passed to ffmpeg twice, to keep its cover and tags.
@@ -89,19 +105,7 @@ You need JDK 17 or newer and the Android SDK (see `compileSdk` in `app/build.gra
 
 ## Not built yet
 
-1. Signing in to OneDrive and Google Drive, to browse folders, play songs from them without downloading, and download
-   whole folders with their layout. The owner chose sign-in over picking single files. It needs an app registration
-   with Microsoft and Google that only the owner can make.
-2. Sending finished playlists straight to OneDrive.
-
-What the official pages said in December 2026:
-
-- **Google:** a project in "Personal" mode (`console.cloud.google.com/auth/overview/personal`) only works for the account
-  that made it, and needs no app review, shows no warning and has no 7-day limit. The mode can't be changed later.
-  Android apps can't use custom-scheme redirects; use `AuthorizationClient`, with an Android client for `app.mymusic` and
-  the signing key's SHA-1. Reading existing folders needs the `drive.readonly` scope. Downloads accept `Range`.
-- **Microsoft:** registering an app needs an Azure account with an active subscription (a free one will do). Choose
-  "Personal accounts only". Reading needs `Files.Read`. `Range` works on `@microsoft.graph.downloadUrl`, not on `/content`.
+Sending finished playlists straight to OneDrive. It would need permission to write files, so ask first.
 
 The signing key isn't in this repository, and must never be: it's public. The owner has a copy. Without it, a new version
 can't install over the old one.

@@ -131,10 +131,10 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
                     val named = File(cut.parentFile, "$title.${state.song.fileName.substringAfterLast('.')}")
                     if (!cut.renameTo(named)) throw java.io.IOException("Couldn't name the song")
                     val into = savedFolderOf(state.song, state.folder)
-                    val saved = SavedSongs(app).save(named, mimeTypeOf(named.extension), into)
+                    val saved = SavedSongs(app).saveIn(into, named, mimeTypeOf(named.extension))
                     val own = OwnLibraries.isOwn(state.folder.id)
                     if (own) OwnLibraries(app).add(state.folder.id, listOf(saved))
-                    saved.title to if (own) state.folder.name else into.ifEmpty { SavedSongs.FOLDER }
+                    saved.title to if (own) state.folder.name else into.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }
                 }
             }
             result.onSuccess {
@@ -180,7 +180,7 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
         /** "primary:Music/Harmony/Road Trip/Song.mp3" is in "Road Trip". */
         internal fun harmonyFolderIn(documentId: String): String {
             val top = "primary:Music/${SavedSongs.FOLDER}/"
-            return if (documentId.startsWith(top)) documentId.removePrefix(top).substringBeforeLast('/', "").substringBefore('/') else ""
+            return if (documentId.startsWith(top)) documentId.removePrefix(top).substringBeforeLast('/', "") else ""
         }
 
         internal fun mimeTypeOf(extension: String) = when (extension.lowercase()) {

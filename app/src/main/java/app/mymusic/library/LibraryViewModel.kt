@@ -5,6 +5,12 @@ import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.mymusic.MyMusicApp
+import app.mymusic.cloud.CloudException
+import app.mymusic.cloud.CloudProblem
+import app.mymusic.cloud.CloudSource
+import app.mymusic.cloud.Clouds
+import app.mymusic.converter.Playlist
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +27,7 @@ data class LibraryState(
     val contents: FolderContents? = null,
     val loading: Boolean = true,
     val failed: Boolean = false,
+    val cloudProblem: CloudProblem? = null,
 )
 
 /** What a folder's tile shows. */
@@ -32,20 +39,29 @@ data class Editing(val folder: Folder, val look: FolderLook, val isNew: Boolean 
 /** Choosing songs for one of your own libraries. */
 data class Adding(val folder: Folder, val songs: List<Song>? = null, val failed: Boolean = false)
 
-class LibraryViewModel(app: Application) : AndroidViewModel(app) {
-    private val library = MusicLibrary(app)
+/** Putting a folder's songs in another order. */
+data class Reordering(val folder: Folder, val songs: List<Song>)
+
+class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as MyMusicApp
+    private val library = MusicLibrary(app, app.clouds)
+    private val clouds = app.clouds
+    private val downloads = app.playlists
+    val downloading = downloads.state
     private val _state = MutableStateFlow(LibraryState())
     val state = _state.asStateFlow()
     private var loading: Job? = null
 
     val looks = FolderLooks(app)
-    val songInfo = SongInfoReader(app)
+    val songInfo = SongInfoReader(app, clouds)
     private val summaries = mutableMapOf<String, FolderSummary>()
 
     private val _editing = MutableStateFlow<Editing?>(null)
     val editing = _editing.asStateFlow()
     private val _adding = MutableStateFlow<Adding?>(null)
     val adding = _adding.asStateFlow()
+    private val _reordering = MutableStateFlow<Reordering?>(null)
+    val reordering = _reordering.asStateFlow()
     private val _sending = MutableStateFlow<List<Song>?>(null)
 
     /** Songs waiting for you to pick an app to send them to. */
@@ -71,13 +87,18 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     /** Collects every song in the open folder and below, then hands them to [use]. */
     fun collect(use: (List<Song>) -> Unit) {
         val folder = _state.value.path.last()
+        val slow = Clouds.isCloud(folder.id)
+        if (slow) _state.update { it.copy(loading = true) }
         viewModelScope.launch {
             try {
                 val songs = withContext(Dispatchers.IO) { library.songsUnder(folder) }
                 if (songs.isNotEmpty()) use(songs)
+            } catch (e: CloudException) {
+                _state.update { if (it.path.last() == folder) it.copy(cloudProblem = e.problem) else it }
             } catch (_: IOException) {
                 _state.update { it.copy(failed = true) }
             }
+            if (slow) _state.update { if (it.path.last() == folder) it.copy(loading = false) else it }
         }
     }
 
@@ -88,9 +109,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             if (it.path == path) it.copy(loading = true) else LibraryState(path = path)
         }
         loading = viewModelScope.launch {
+            if (_state.value.contents == null) {
+                // Shows a cloud folder straight away, then checks for changes.
+                val before = withContext(Dispatchers.IO) { library.remembered(path.last()) }
+                if (before != null) _state.update { it.copy(contents = before) }
+            }
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     LibraryState(path, library.hasChosenFolder, library.contents(path.last()), loading = false)
+                } catch (e: CloudException) {
+                    LibraryState(path, library.hasChosenFolder, library.remembered(path.last()), loading = false, cloudProblem = e.problem)
                 } catch (_: IOException) {
                     LibraryState(path, library.hasChosenFolder, loading = false, failed = true)
                 }
@@ -105,9 +133,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun summary(folder: Folder): FolderSummary {
         val result = withContext(Dispatchers.IO) {
             try {
-                val contents = library.contents(folder)
+                val contents = library.glance(folder)
                 val songs = contents.songs.ifEmpty {
-                    contents.folders.take(4).flatMap { library.contents(it).songs.take(SONGS_TRIED / 4) }
+                    contents.folders.take(4).flatMap { library.glance(it).songs.take(SONGS_TRIED / 4) }
                 }
                 val covers = linkedMapOf<Int, ImageBitmap>()
                 for (song in songs.take(SONGS_TRIED)) {
@@ -164,11 +192,36 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         _editing.value = null
     }
 
-    /** Deletes one of your own libraries. Its songs stay where they are. */
-    fun deleteOwn(folder: Folder) {
-        if (!OwnLibraries.isOwn(folder.id)) return
-        library.own.delete(folder.id)
+    fun isCloudAlbum(folder: Folder) = clouds.isAlbum(folder.id)
+
+    /** Shows a cloud folder in the library and opens it. */
+    fun addAlbum(folder: Folder) {
+        clouds.addAlbum(folder)
+        load(listOf(MusicLibrary.HOME, folder))
+    }
+
+    /** Downloads the open cloud folder with its layout, or one [song] from it. */
+    fun download(song: Song? = null) {
+        val inside = _state.value.path.drop(1)
+        val folder = inside.last()
+        // Songs in one of your own libraries go to a folder named after it.
+        val path = CloudSource.pathOf(inside.map { it.name })
+        downloads.start { if (song == null) app.cloudSource.list(folder, path) else Playlist(song.title, listOf(CloudSource.entry(song, path))) }
+    }
+
+    fun cancelDownload() = downloads.cancel()
+
+    fun dismissDownload() = downloads.dismiss()
+
+    /** Deletes one of your own libraries, or takes out a cloud album. Its songs stay where they are. */
+    fun takeOut(folder: Folder) {
+        when {
+            OwnLibraries.isOwn(folder.id) -> library.own.delete(folder.id)
+            isCloudAlbum(folder) -> clouds.removeAlbum(folder.id)
+            else -> return
+        }
         looks.remove(folder.id)
+        library.order.clear(folder.id)
         _editing.value = null
         load(_state.value.path.filter { it.id != folder.id })
     }
@@ -189,6 +242,24 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val folder = _adding.value?.folder ?: return
         library.own.add(folder.id, songs)
         _adding.value = null
+        summaries -= folder.id
+        refresh()
+    }
+
+    fun startReordering(folder: Folder, songs: List<Song>) {
+        _reordering.value = Reordering(folder, songs)
+    }
+
+    fun stopReordering() {
+        _reordering.value = null
+    }
+
+    fun saveOrder(songs: List<Song>) {
+        val folder = _reordering.value?.folder ?: return
+        // Folders are sorted by name anyway, so new songs can keep finding their place.
+        val byName = !OwnLibraries.isOwn(folder.id) && songs == songs.sortedWith(compareBy(NaturalOrder) { it.fileName })
+        if (byName) library.order.clear(folder.id) else library.order.save(folder.id, songs)
+        _reordering.value = null
         summaries -= folder.id
         refresh()
     }

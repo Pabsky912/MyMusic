@@ -8,6 +8,8 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import app.mymusic.cloud.CloudSongReader
+import app.mymusic.cloud.Clouds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,7 +20,7 @@ import java.security.MessageDigest
 class SongInfo(val artist: String?, val cover: ImageBitmap?, /** The same for songs that share a cover. */ val coverId: Int)
 
 /** Reads covers and artists, and remembers small copies so scrolling stays smooth. */
-class SongInfoReader(private val context: Context) {
+class SongInfoReader(private val context: Context, private val clouds: Clouds) {
     private val cache = File(context.cacheDir, "covers")
     private val background = Dispatchers.IO.limitedParallelism(3)
     private val memory = object : LruCache<String, SongInfo>(24 * 1024 * 1024) {
@@ -29,7 +31,7 @@ class SongInfoReader(private val context: Context) {
 
     suspend fun read(song: Song): SongInfo = remembered(song) ?: withContext(background) {
         val key = keyOf(song)
-        (stored(key) ?: extract(song, key)).also { memory.put(key, it) }
+        (stored(key) ?: extract(song, key))?.also { memory.put(key, it) } ?: SongInfo(null, null, 0)
     }
 
     private fun stored(key: String): SongInfo? {
@@ -42,21 +44,25 @@ class SongInfoReader(private val context: Context) {
         return SongInfo(lines.getOrNull(1)?.ifEmpty { null }, cover?.asImageBitmap(), lines[0].toIntOrNull() ?: 0)
     }
 
-    private fun extract(song: Song, key: String): SongInfo {
+    /** Null if a cloud song can't be reached right now, so it's tried again later. */
+    private fun extract(song: Song, key: String): SongInfo? {
         val retriever = MediaMetadataRetriever()
+        val cloudSong = if (Clouds.cloudOf(song.uri) != null) CloudSongReader(clouds, song.uri) else null
         try {
-            retriever.setDataSource(context, song.uri)
+            if (cloudSong != null) retriever.setDataSource(cloudSong) else retriever.setDataSource(context, song.uri)
             val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()?.ifEmpty { null }
             val data = retriever.embeddedPicture
             val cover = data?.let { decodeSmall(it, COVER_SIDE) }
             val id = data?.contentHashCode() ?: 0
+            if (cloudSong?.failed == true) return null
             store(key, artist, cover, id)
             return SongInfo(artist, cover?.asImageBitmap(), id)
         } catch (_: RuntimeException) {
             // Not a song Android can read. Not stored, in case it's only unavailable right now.
-            return SongInfo(null, null, 0)
+            return if (cloudSong?.failed == true) null else SongInfo(null, null, 0)
         } finally {
             retriever.release()
+            cloudSong?.close()
         }
     }
 

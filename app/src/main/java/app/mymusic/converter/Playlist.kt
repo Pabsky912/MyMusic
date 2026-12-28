@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 
 /** What yt-dlp says is in a playlist. */
 data class Playlist(val title: String, val songs: List<Entry>) {
-    /** [track] replaces YouTube's title and artist in the saved song. */
-    data class Entry(val id: String, val title: String, val track: Track? = null) {
+    /** [track] replaces YouTube's title and artist in the saved song. [path] is where a cloud song goes in Music/Harmony. */
+    data class Entry(val id: String, val title: String, val track: Track? = null, val path: String? = null) {
         val link get() = "https://www.youtube.com/watch?v=$id"
     }
 

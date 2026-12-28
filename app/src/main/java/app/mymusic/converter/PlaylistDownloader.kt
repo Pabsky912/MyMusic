@@ -56,6 +56,9 @@ class PlaylistDownloader(private val source: Source, private val scope: Coroutin
     /** Downloads songs that have already been looked up. */
     fun start(playlist: Playlist, format: AudioFormat) = run(format) { playlist }
 
+    /** Downloads from a cloud drive. [list] may be slow. */
+    fun start(list: () -> Playlist) = run(AudioFormat.MP3, list)
+
     private fun run(format: AudioFormat, list: () -> Playlist) {
         if (_state.value.running) return
         _state.value = PlaylistState(running = true)
@@ -114,7 +117,7 @@ class PlaylistDownloader(private val source: Source, private val scope: Coroutin
                     convert(song, folder, format, retry = false)
                 }
                 // Carrying on would fail for every song, and hammering YouTube makes a block last longer.
-                e.problem == Problem.NETWORK || e.problem == Problem.BOT_CHECK || e.problem == Problem.SAVE -> stopWith(e)
+                e.problem in stopping -> stopWith(e)
                 else -> fail(song)
             }
         } catch (_: YoutubeDL.CanceledException) {
@@ -143,5 +146,7 @@ class PlaylistDownloader(private val source: Source, private val scope: Coroutin
     private companion object {
         /** More than this gains little on a phone and makes YouTube more likely to block the connection. */
         const val AT_ONCE = 3
+
+        val stopping = setOf(Problem.NETWORK, Problem.BOT_CHECK, Problem.SAVE, Problem.CLOUD_SIGN_IN)
     }
 }

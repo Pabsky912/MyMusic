@@ -1,7 +1,9 @@
 package app.mymusic.library
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,6 +58,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
+import app.mymusic.cloud.CloudProblem
+import app.mymusic.cloud.CloudProblemText
+import app.mymusic.cloud.CloudScreen
+import app.mymusic.cloud.CloudViewModel
+import app.mymusic.cloud.Clouds
+import app.mymusic.converter.DownloadService
+import app.mymusic.converter.PlaylistCard
 import app.mymusic.trimmer.TrimScreen
 import app.mymusic.trimmer.TrimViewModel
 import kotlinx.coroutines.delay
@@ -66,6 +75,7 @@ private val musicFolder: Uri = DocumentsContract.buildDocumentUri(MusicLibrary.P
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
+    clouds: CloudViewModel,
     trimmer: TrimViewModel,
     playingId: String?,
     onPlay: (songs: List<Song>, start: Int) -> Unit,
@@ -89,16 +99,40 @@ fun LibraryScreen(
     val looks by viewModel.looks.all.collectAsStateWithLifecycle()
     val editing by viewModel.editing.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
+    val reordering by viewModel.reordering.collectAsStateWithLifecycle()
     val trimming by trimmer.state.collectAsStateWithLifecycle()
     val trimmed by trimmer.saved.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
 
+    val downloading by viewModel.downloading.collectAsStateWithLifecycle()
+    val cloudState by clouds.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun download(song: Song? = null) {
+        viewModel.download(song)
+        DownloadService.start(context)
+        if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    // Signing in may have made an album readable again.
+    LaunchedEffect(cloudState == null) { if (cloudState == null) viewModel.refresh() }
+
+    cloudState?.let {
+        CloudScreen(it, clouds, onAdd = { folder ->
+            clouds.close()
+            viewModel.addAlbum(folder)
+        }, onPlay, modifier)
+        return
+    }
     editing?.let {
         LookEditor(it, viewModel, modifier)
         return
     }
     adding?.let {
         AddSongsScreen(it, onAdd = viewModel::add, onClose = viewModel::stopAdding, modifier)
+        return
+    }
+    reordering?.let {
+        ReorderScreen(it, onSave = viewModel::saveOrder, onClose = viewModel::stopReordering, modifier)
         return
     }
     trimming?.let {
@@ -111,6 +145,7 @@ fun LibraryScreen(
     val folder = state.path.last()
     val inside = state.path.size > 1
     val own = OwnLibraries.isOwn(folder.id)
+    val cloud = Clouds.cloudOf(folder)
     fun nameOf(folder: Folder) = looks[folder.id]?.name ?: folder.name
 
     Column(modifier.fillMaxSize()) {
@@ -140,11 +175,31 @@ fun LibraryScreen(
                     wide("top") {
                         FolderTop(folder, contents, looks[folder.id], viewModel, onEdit = { viewModel.edit(folder) }) {
                             if (own) OutlinedButton(onClick = { viewModel.startAdding(folder) }) { Text(stringResource(R.string.add_songs)) }
+                            if (contents.songs.size > 1) {
+                                OutlinedButton(onClick = { viewModel.startReordering(folder, contents.songs) }) { Text(stringResource(R.string.change_order)) }
+                            }
+                        }
+                    }
+                }
+                val savedIn = if (folder == MusicLibrary.SAVED) "" else folder.id.removePrefix(MusicLibrary.SAVED_PREFIX).takeIf { it != folder.id }
+                if (savedIn != null) wide("place") { ShowInFiles(savedIn, Modifier.padding(bottom = 8.dp)) }
+                if (cloud != null && (downloading.running || downloading.finished || downloading.problem != null)) {
+                    wide("downloading") {
+                        Box(Modifier.padding(bottom = 16.dp)) { PlaylistCard(downloading, viewModel::cancelDownload, viewModel::dismissDownload) }
+                    }
+                }
+                val problem = state.cloudProblem
+                if (cloud != null && problem != null) {
+                    wide("problem") {
+                        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CloudProblemText(problem, cloud)
+                            if (problem == CloudProblem.NETWORK) Button(onClick = viewModel::refresh) { Text(stringResource(R.string.try_again)) }
+                            else Button(onClick = { clouds.openToSignIn(cloud) }) { Text(stringResource(R.string.cloud_sign_in)) }
                         }
                     }
                 }
                 if (empty) {
-                    wide("empty") {
+                    if (problem == null) wide("empty") {
                         when {
                             own -> Message(R.string.library_empty)
                             state.hasChosenFolder || inside -> Message(R.string.folder_empty)
@@ -156,14 +211,20 @@ fun LibraryScreen(
                         Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
                             OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
-                            TextButton(onClick = { viewModel.collect { viewModel.send(it) } }) { Text(stringResource(R.string.send_to)) }
+                            if (cloud != null) TextButton(onClick = { download() }, enabled = !downloading.running) { Text(stringResource(R.string.download)) }
+                            else TextButton(onClick = {
+                                viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let(viewModel::send) }
+                            }) { Text(stringResource(R.string.send_to)) }
                         }
                     }
                 }
                 items(contents.folders, key = { it.id }) {
                     FolderTile(it, nameOf(it), looks[it.id], viewModel, onOpen = { viewModel.open(it) }, onEdit = { viewModel.edit(it) })
                 }
-                if (!inside) item(key = "new") { NewTile(viewModel::newLibrary) }
+                if (!inside) {
+                    item(key = "new") { NewTile(R.string.new_library, R.drawable.ic_add, viewModel::newLibrary) }
+                    item(key = "cloud") { NewTile(R.string.cloud_add, R.drawable.ic_cloud, clouds::open) }
+                }
                 itemsIndexed(contents.songs, key = { _, song -> song.uri.toString() }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, song ->
                     SongRow(
                         song,
@@ -172,6 +233,7 @@ fun LibraryScreen(
                         onPlay = { onPlay(contents.songs, index) },
                         onTrim = { trimmer.open(song, folder) },
                         onSend = { viewModel.send(listOf(song)) },
+                        onDownload = if (downloading.running) null else ({ download(song) }),
                         onRemove = if (own) ({ viewModel.removeFromOwn(folder, song) }) else null,
                     )
                 }
@@ -218,6 +280,10 @@ private fun sizeOf(summary: FolderSummary?): String = when {
 }
 
 @Composable
+private fun describe(folder: Folder, summary: FolderSummary?): String =
+    listOfNotNull(sizeOf(summary).ifEmpty { null }, Clouds.cloudOf(folder)?.label).joinToString(" · ")
+
+@Composable
 private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewModel: LibraryViewModel, onOpen: () -> Unit, onEdit: () -> Unit) {
     val summary = rememberSummary(folder, viewModel)
     Column(Modifier.clip(coverShape).clickable(onClick = onOpen).padding(bottom = 16.dp)) {
@@ -225,7 +291,7 @@ private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewMode
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                Text(sizeOf(summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(describe(folder, summary), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             EditButton(name, onEdit)
         }
@@ -246,15 +312,15 @@ private fun EditButton(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NewTile(onClick: () -> Unit) {
+private fun NewTile(label: Int, icon: Int, onClick: () -> Unit) {
     Column(Modifier.clip(coverShape).clickable(onClick = onClick).padding(bottom = 16.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, MaterialTheme.colorScheme.outlineVariant, coverShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_add), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(painterResource(icon), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         }
-        Text(stringResource(R.string.new_library), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(label), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -276,7 +342,7 @@ private fun FolderTop(
         FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(sizeOf(summary), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(describe(folder, summary), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 EditButton(look?.name ?: folder.name, onEdit)
             }
             action()
@@ -292,9 +358,11 @@ private fun SongRow(
     onPlay: () -> Unit,
     onTrim: () -> Unit,
     onSend: () -> Unit,
+    onDownload: (() -> Unit)?,
     onRemove: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val cloud = Clouds.cloudOf(song.uri)
     val info by produceState(reader.remembered(song), song) { value = reader.read(song) }
     Row(
         Modifier.fillMaxWidth()
@@ -312,7 +380,7 @@ private fun SongRow(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            info?.artist?.let {
+            listOfNotNull(info?.artist, cloud?.label).joinToString(" · ").ifEmpty { null }?.let {
                 Text(
                     it,
                     maxLines = 1,
@@ -327,14 +395,22 @@ private fun SongRow(
                 Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
             }
             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
-                    menuOpen = false
-                    onTrim()
-                })
-                DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
-                    menuOpen = false
-                    onSend()
-                })
+                if (cloud != null) {
+                    // A cloud song has to be on the phone before it can be changed or sent.
+                    DropdownMenuItem(text = { Text(stringResource(R.string.download)) }, enabled = onDownload != null, onClick = {
+                        menuOpen = false
+                        onDownload?.invoke()
+                    })
+                } else {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
+                        menuOpen = false
+                        onTrim()
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
+                        menuOpen = false
+                        onSend()
+                    })
+                }
                 if (onRemove != null) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_library)) }, onClick = {
                         menuOpen = false
@@ -372,13 +448,19 @@ private fun SendDialog(songs: List<Song>, onClose: () -> Unit) {
                 if (tooMany) {
                     Text(stringResource(R.string.send_too_many, SendSongs.MOST))
                 } else {
-                    targets.forEach { SendLine(it.label, if (it.asFiles) stringResource(R.string.send_as_files) else null) { send(it) } }
+                    targets.forEach { SendLine(it.label, noteFor(it)?.let { note -> stringResource(note) }) { send(it) } }
                     SendLine(stringResource(R.string.send_other), null) { send(null) }
                 }
                 if (failed) Text(stringResource(R.string.send_failed), color = MaterialTheme.colorScheme.error)
             }
         },
     )
+}
+
+private fun noteFor(target: SendTarget): Int? = when (target) {
+    SendTarget.WHATSAPP, SendTarget.WHATSAPP_BUSINESS -> R.string.send_as_files
+    SendTarget.WHATSAPP_AUDIO, SendTarget.WHATSAPP_BUSINESS_AUDIO -> R.string.send_as_audio
+    else -> null
 }
 
 @Composable

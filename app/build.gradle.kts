@@ -11,8 +11,8 @@ android {
         applicationId = "app.mymusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // Phones are ARM. Build with -Pemulator for an x86_64 emulator.
@@ -49,6 +49,9 @@ dependencies {
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+
+    // Only for signing in to Google Drive.
+    implementation(libs.play.services.auth)
 
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)

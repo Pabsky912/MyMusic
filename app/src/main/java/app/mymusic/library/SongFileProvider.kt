@@ -12,13 +12,13 @@ import android.util.Base64
 import java.io.FileNotFoundException
 
 /**
- * Offers a song as a plain file with its own name. WhatsApp renames anything it's given as audio to "AUD-…",
- * but keeps the names of files. Other apps can only open the exact songs you send them.
+ * Offers a song as a file with its own name. WhatsApp renames anything it's given as audio to "AUD-…", and shows
+ * unlabelled files as "BIN". Labels like "application/x-mp3" are neither, so it should go by the file's name. Other apps can only open the exact songs you send them.
  */
 class SongFileProvider : ContentProvider() {
     override fun onCreate() = true
 
-    override fun getType(uri: Uri) = FILE_TYPE
+    override fun getType(uri: Uri) = typeOf(uri.lastPathSegment.orEmpty())
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor {
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
@@ -54,8 +54,12 @@ class SongFileProvider : ContentProvider() {
 
     companion object {
         private const val AUTHORITY = "app.mymusic.songfiles"
-        const val FILE_TYPE = "application/octet-stream"
         private const val CODING = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+
+        fun typeOf(fileName: String): String {
+            val extension = fileName.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
+            return if (extension.isEmpty()) "application/octet-stream" else "application/x-$extension"
+        }
 
         fun uriFor(song: Song): Uri = Uri.Builder().scheme("content").authority(AUTHORITY)
             .appendPath(Base64.encodeToString(song.uri.toString().toByteArray(), CODING))

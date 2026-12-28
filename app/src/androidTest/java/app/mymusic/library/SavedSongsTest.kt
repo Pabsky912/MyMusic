@@ -47,6 +47,18 @@ class SavedSongsTest {
     }
 
     @Test
+    fun keepsFoldersInsideAlbums() {
+        val file = File(context.cacheDir, "Test disc.mp3").apply { writeText("x") }
+        val song = saved.saveIn("Test_Album/CD 1", file, "audio/mpeg").also { created += it }
+        file.delete()
+        assertTrue("Test_Album" in saved.folders())
+        assertEquals(listOf("CD 1"), saved.folders("Test_Album"))
+        assertEquals(listOf(song.uri), saved.list("Test_Album/CD 1").map { it.uri })
+        assertTrue(saved.list("Test_Album").isEmpty())
+        assertTrue(saved.folders("TestxAlbum").isEmpty())
+    }
+
+    @Test
     fun noticesWhenASongIsDeleted() {
         val song = save("Test gone.mp3", "Test")
         assertTrue(saved.exists(song.uri))

@@ -77,6 +77,8 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
     val selected = chosen?.takeIf { it in look.stickers.indices }
     var askDelete by remember { mutableStateOf(false) }
     val summary by produceState(viewModel.rememberedSummary(editing.folder), editing.folder.id) { value = viewModel.summary(editing.folder) }
+    val own = OwnLibraries.isOwn(editing.folder.id)
+    val cloud = viewModel.isCloudAlbum(editing.folder)
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(viewModel::usePhoto) }
     BackHandler(onBack = viewModel::cancelEdit)
 
@@ -104,7 +106,7 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
                 value = look.name ?: editing.folder.name,
                 onValueChange = { name -> viewModel.changeLook { it.copy(name = name.take(80)) } },
                 label = { Text(stringResource(R.string.name)) },
-                supportingText = if (OwnLibraries.isOwn(editing.folder.id)) null else ({ Text(stringResource(R.string.name_hint)) }),
+                supportingText = if (own || cloud) null else ({ Text(stringResource(R.string.name_hint)) }),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -191,9 +193,9 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
             }
             if (editing.photoFailed) Text(stringResource(R.string.cover_photo_failed), color = MaterialTheme.colorScheme.error)
 
-            if (!editing.isNew && OwnLibraries.isOwn(editing.folder.id)) {
+            if (!editing.isNew && (own || cloud)) {
                 TextButton(onClick = { askDelete = true }) {
-                    Text(stringResource(R.string.delete_library), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(if (cloud) R.string.cloud_remove else R.string.delete_library), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -202,9 +204,9 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
-            text = { Text(stringResource(R.string.delete_library_question)) },
+            text = { Text(stringResource(if (cloud) R.string.cloud_remove_question else R.string.delete_library_question)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.deleteOwn(editing.folder) }) { Text(stringResource(R.string.delete_library)) }
+                TextButton(onClick = { viewModel.takeOut(editing.folder) }) { Text(stringResource(if (cloud) R.string.cloud_remove else R.string.delete_library)) }
             },
             dismissButton = { TextButton(onClick = { askDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )

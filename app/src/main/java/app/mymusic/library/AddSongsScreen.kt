@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusic.R
+import app.mymusic.cloud.Clouds
 
 /** Ticks songs to put in one of your own libraries. */
 @Composable
@@ -73,7 +74,11 @@ fun AddSongsScreen(adding: Adding, onAdd: (List<Song>) -> Unit, onClose: () -> U
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(song in ticked, onCheckedChange = null)
-                    Text(song.title, Modifier.padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // The same song may be both on the phone and in the cloud.
+                        Clouds.cloudOf(song.uri)?.let { Text(it.label, style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
         }

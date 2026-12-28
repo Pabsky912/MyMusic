@@ -22,6 +22,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mymusic.cloud.CloudViewModel
+import app.mymusic.cloud.Clouds
 import app.mymusic.converter.ConverterScreen
 import app.mymusic.converter.ConverterViewModel
 import app.mymusic.library.LibraryScreen
@@ -37,9 +39,20 @@ private enum class Tab(val label: Int, val icon: Int) {
     CONVERT(R.string.convert, R.drawable.ic_download),
 }
 
-/** [sharedLinks] goes up each time a link is shared to the app, which opens the converter. */
+/**
+ * [sharedLinks] goes up each time a link is shared to the app, which opens the converter. [cloudReturns] goes up when
+ * the browser comes back from a sign-in, which opens the library.
+ */
 @Composable
-fun AppScreen(library: LibraryViewModel, trimmer: TrimViewModel, player: PlayerViewModel, converter: ConverterViewModel, sharedLinks: Int) {
+fun AppScreen(
+    library: LibraryViewModel,
+    cloud: CloudViewModel,
+    trimmer: TrimViewModel,
+    player: PlayerViewModel,
+    converter: ConverterViewModel,
+    sharedLinks: Int,
+    cloudReturns: Int,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     val playing by player.state.collectAsStateWithLifecycle()
@@ -47,6 +60,13 @@ fun AppScreen(library: LibraryViewModel, trimmer: TrimViewModel, player: PlayerV
     LaunchedEffect(sharedLinks) {
         if (sharedLinks > 0) {
             tab = Tab.CONVERT
+            nowPlayingOpen = false
+        }
+    }
+
+    LaunchedEffect(cloudReturns) {
+        if (cloudReturns > 0) {
+            tab = Tab.LIBRARY
             nowPlayingOpen = false
         }
     }
@@ -66,7 +86,7 @@ fun AppScreen(library: LibraryViewModel, trimmer: TrimViewModel, player: PlayerV
                         player.dismissFailure()
                     }
                     Text(
-                        stringResource(R.string.error_play, it),
+                        stringResource(if (Clouds.isCloudSong(playing.songId)) R.string.error_play_cloud else R.string.error_play, it),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                     )
@@ -89,7 +109,7 @@ fun AppScreen(library: LibraryViewModel, trimmer: TrimViewModel, player: PlayerV
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, trimmer, playing.songId, player::play, player::shuffle, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
         }
     }

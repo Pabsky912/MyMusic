@@ -34,7 +34,7 @@ enum class AudioFormat(val extension: String, val mimeType: String) {
     }
 }
 
-enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, NEEDS_ANDROID_10, EMPTY_PLAYLIST, SPOTIFY_UNREADABLE, UNKNOWN }
+enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, NEEDS_ANDROID_10, EMPTY_PLAYLIST, SPOTIFY_UNREADABLE, CLOUD_SIGN_IN, UNKNOWN }
 
 class ConversionException(val problem: Problem, val detail: String?) : Exception(detail)
 

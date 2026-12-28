@@ -31,4 +31,11 @@ class MusicLibraryTest {
         assertFalse(MusicLibrary.isAudio("list.m3u", "audio/x-mpegurl"))
         assertFalse(MusicLibrary.isAudio("mp3", ""))
     }
+
+    @Test
+    fun `keeps your order and puts new songs at the end`() {
+        val order = listOf("c", "gone", "a")
+        assertEquals(listOf("c", "a", "b", "d"), SongOrder.arranged(listOf("a", "b", "c", "d"), order) { it })
+        assertEquals(listOf("a", "b"), SongOrder.arranged(listOf("a", "b"), emptyList()) { it })
+    }
 }

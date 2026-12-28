@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.mymusic.cloud.AppIdentity
+import app.mymusic.cloud.CloudViewModel
 import app.mymusic.converter.ConverterViewModel
 import app.mymusic.library.LibraryViewModel
 import app.mymusic.player.PlayerViewModel
@@ -26,27 +28,35 @@ import app.mymusic.trimmer.TrimViewModel
 class MainActivity : ComponentActivity() {
     private val converter: ConverterViewModel by viewModels()
     private val library: LibraryViewModel by viewModels()
+    private val cloud: CloudViewModel by viewModels()
     private val trimmer: TrimViewModel by viewModels()
     private val player: PlayerViewModel by viewModels()
     private var sharedLinks by mutableIntStateOf(0)
+    private var cloudReturns by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handleShare(intent)
-        setContent { MyMusicTheme { AppScreen(library, trimmer, player, converter, sharedLinks) } }
+        if (savedInstanceState == null) handle(intent)
+        setContent { MyMusicTheme { AppScreen(library, cloud, trimmer, player, converter, sharedLinks, cloudReturns) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleShare(intent)
+        handle(intent)
     }
 
-    private fun handleShare(intent: Intent) {
+    private fun handle(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.let {
                 converter.onLinkShared(it)
                 sharedLinks++
+            }
+        }
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.takeIf { it.scheme == AppIdentity.SCHEME }?.let {
+                cloud.onMicrosoftAnswer(it)
+                cloudReturns++
             }
         }
     }
