@@ -9,7 +9,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -39,9 +42,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Dark icons on white.
-        val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent { HarmonyTheme { AppScreen(library, cloud, trimmer, player, converter, songs, sharedLinks, cloudReturns, openedSongs) } }
     }
@@ -71,12 +72,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** White, with the phone's own accent colours, whether or not the phone is in dark mode. */
+/** White, or nearly black in the phone's dark mode, with the phone's own accent colours. */
 @Composable
 private fun HarmonyTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
     val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(context) else lightColorScheme()
-    MaterialTheme(colorScheme = colors.copy(background = Color.White, surface = Color.White, onBackground = Ink, onSurface = Ink), content = content)
+    val colors = when {
+        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
+        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
+        dark -> darkColorScheme()
+        else -> lightColorScheme()
+    }
+    val paper = if (dark) Ink else Color.White
+    val ink = if (dark) Color.White else Ink
+    MaterialTheme(colorScheme = colors.copy(background = paper, surface = paper, onBackground = ink, onSurface = ink), content = content)
 }
 
 private val Ink = Color(0xFF121212)

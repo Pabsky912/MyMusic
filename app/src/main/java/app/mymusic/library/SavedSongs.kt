@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.MediaStore.Audio.Media
 import androidx.annotation.ChecksSdkIntAtLeast
@@ -71,7 +72,10 @@ class SavedSongs(context: Context) {
 
     /** Which folder in Music/Harmony a saved song is in. Null for songs elsewhere. */
     fun folderOf(song: Uri): String? =
-        if (SUPPORTED) detail(song, Media.RELATIVE_PATH)?.takeIf { it.startsWith(PATH) }?.removePrefix(PATH)?.trimEnd('/') else null
+        // The same file has another address if you picked a folder that contains Harmony's.
+        if (song.authority == MusicLibrary.PHONE_STORAGE) {
+            runCatching { DocumentsContract.getDocumentId(song) }.getOrNull()?.let(MusicLibrary::savedPathOf)?.substringBeforeLast('/', "")
+        } else if (SUPPORTED) detail(song, Media.RELATIVE_PATH)?.takeIf { it.startsWith(PATH) }?.removePrefix(PATH)?.trimEnd('/') else null
 
     private fun detail(song: Uri, column: String): String? = try {
         resolver.query(song, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(column)) else null }

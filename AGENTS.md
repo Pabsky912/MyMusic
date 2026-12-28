@@ -88,7 +88,7 @@ phone count as owned.
 **Artists.** `Artists` names a song's artist from its tags and title. `mymusic:artists` and the pages in it are worked out from
 `SongIndex`, so they hold no files and can't be deleted.
 
-**Look.** The owner asked for Spotify's layout on white, with the phone's accent colours and highlighter yellow for the queue.
+**Look.** The owner asked for Spotify's layout on white, or dark when the phone is in dark mode, with the phone's accent colours and highlighter yellow for the queue.
 
 **Favourites** are an own library with a fixed id, `mymusic:own/favourites`, that can't be deleted.
 

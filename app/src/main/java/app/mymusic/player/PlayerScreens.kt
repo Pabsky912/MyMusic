@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
@@ -61,9 +60,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun MiniPlayer(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Boolean, onFavourite: (Song) -> Unit, onOpen: () -> Unit) {
     val plain = MaterialTheme.colorScheme.surfaceContainerHigh
-    val color by produceState(plain, state.cover) {
-        // Pale enough for dark letters, whatever the cover.
-        value = withContext(Dispatchers.Default) { state.cover?.let { decodeSmall(it, 60) }?.let { lerp(Color.White, mainColor(it.asImageBitmap()), 0.35f) } } ?: plain
+    val paper = MaterialTheme.colorScheme.surface
+    val color by produceState(plain, state.cover, plain, paper) {
+        // Close enough to the background that the letters stay readable on any cover.
+        value = withContext(Dispatchers.Default) { state.cover?.let { decodeSmall(it, 60) }?.let { lerp(paper, mainColor(it.asImageBitmap()), 0.35f) } } ?: plain
     }
     Surface(onOpen, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), shape = RoundedCornerShape(10.dp), color = color, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column {
@@ -84,7 +84,7 @@ fun MiniPlayer(state: PlayerState, viewModel: PlayerViewModel, isFavourite: Bool
                     delay(1_000)
                 } while (state.playing)
             }
-            Box(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(2.dp).background(Color.Black.copy(alpha = 0.12f))) {
+            Box(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))) {
                 Box(Modifier.fillMaxWidth((position.toFloat() / state.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.onSurface))
             }
         }

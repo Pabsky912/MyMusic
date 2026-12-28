@@ -38,7 +38,7 @@ class Choice(val icon: Int, val label: Int, /** Marked in the queue's yellow. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuSheet(title: String, details: String?, choices: List<Choice>, onClose: () -> Unit, picture: @Composable () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             picture()
             Column {
@@ -59,7 +59,7 @@ fun MenuSheet(title: String, details: String?, choices: List<Choice>, onClose: (
                 ) {
                     val color = if (choice.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     Box(Modifier.size(36.dp).background(if (choice.yellow) QueueYellow else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(choice.icon), null, tint = if (choice.danger || choice.yellow) color else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(painterResource(choice.icon), null, tint = if (choice.yellow) Color.Black else if (choice.danger) color else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(stringResource(choice.label), color = color, style = MaterialTheme.typography.bodyLarge)
                 }

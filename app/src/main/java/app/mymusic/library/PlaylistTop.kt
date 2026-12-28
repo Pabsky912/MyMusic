@@ -51,15 +51,13 @@ fun PlaylistTop(name: String, details: String) {
 /** A rounded button in the row under the title. */
 @Composable
 fun Pill(label: String, icon: Int, on: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.primaryContainer else PillGrey) {
+    Surface(onClick, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) {
         Row(Modifier.height(40.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, Modifier.size(20.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
-
-private val PillGrey = Color(0xFFEFEFEF)
 
 /** The cover's colour behind the top of the page, fading into white. It scrolls away with the cover. */
 @Composable

@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -245,7 +246,7 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
 private fun SpotifyWarning() {
     var open by rememberSaveable { mutableStateOf(false) }
     // The theme takes its colours from your wallpaper, so it may have no blue.
-    val blue = Color(0xFF1565C0)
+    val blue = if (isSystemInDarkTheme()) Color(0xFF90CAF9) else Color(0xFF1565C0)
     Column(
         Modifier.fillMaxWidth()
             .toggleable(open, role = Role.Switch) { open = it }

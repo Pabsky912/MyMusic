@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +64,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import app.mymusic.player.PlayerViewModel
 import app.mymusic.player.PlayerState
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -432,7 +430,7 @@ private fun NewTile(label: Int, icon: Int, onClick: () -> Unit) {
 @Composable
 private fun PlaylistBar(name: String, scrolled: Boolean, playing: Boolean, onBack: () -> Unit, onPlay: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, Modifier.background(Color.Black.copy(alpha = 0.08f), CircleShape)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+        IconButton(onClick = onBack, Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape)) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
         if (scrolled) {
             Text(name, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             PlayButton(playing, onPlay, size = 40.dp)

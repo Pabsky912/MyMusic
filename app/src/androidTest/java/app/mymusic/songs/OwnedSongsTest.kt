@@ -34,7 +34,8 @@ class OwnedSongsTest {
 
     @After
     fun tidy() {
-        created.forEach { context.contentResolver.delete(it.uri, null, null) }
+        // Android 11 refuses to delete a song that's already gone.
+        created.filter { SavedSongs(context).exists(it.uri) }.forEach { context.contentResolver.delete(it.uri, null, null) }
         library.own.delete(own)
         listOf(ALBUM, OTHER).forEach(library.links::clear)
         library.removed.clear(folder(ALBUM).id)
@@ -66,7 +67,8 @@ class OwnedSongsTest {
         assertFalse(owned.getValue(wanted.id).exact)
 
         owned.getValue(wanted.id).showIn(OTHER)
-        assertEquals(listOf(song), library.contents(folder(OTHER)).songs)
+        // If you picked the Music folder, the same file has another address there.
+        assertEquals(listOf(deletion.placeOf(song.uri)), library.contents(folder(OTHER)).songs.map { deletion.placeOf(it.uri) })
         assertTrue(OTHER in library.contents(MusicLibrary.SAVED).folders.map { it.name })
         assertTrue("Pointing at a song isn't a second file", library.filesUnder(folder(OTHER)).isEmpty())
         owned.getValue(wanted.id).showIn(ALBUM)
