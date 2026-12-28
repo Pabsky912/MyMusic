@@ -1,16 +1,16 @@
-# MyMusic
+# Harmony
 
 A private music app for Android, for personal use. No account, ads or tracking.
 
 ## What works now
 
-**YouTube to MP3.** Paste a link, or tap Share > MyMusic in the YouTube app. The phone downloads the
+**YouTube to MP3.** Paste a link, or tap Share > Harmony in the YouTube app. The phone downloads the
 sound and makes an MP3 (or keeps the original M4A, which is faster) with title and cover art.
-**Save to MyMusic** puts it in the app's library (the `Music/MyMusic` folder, Android 10 or newer), and
+**Save to Harmony** puts it in the app's library (the `Music/Harmony` folder, Android 10 or newer), and
 **Save to…** lets you pick any other folder or cloud drive.
 
 **Playlists.** Paste a YouTube playlist or album link to convert all of it, three songs at a time, with the screen
-off if you like. Each playlist gets its own folder in `Music/MyMusic`, and songs you already have are skipped.
+off if you like. Each playlist gets its own folder in `Music/Harmony`, and songs you already have are skipped.
 
 **Send to…** hands every song in a folder to another app's own upload screen, such as OneDrive or Google Drive.
 
@@ -33,9 +33,9 @@ controls. Titles come from file names; artists and covers come from the files.
 - The app asks for internet access and for playing and downloading in the background. Notifications are
   optional. It can't see your contacts, location or accounts.
 - It can only see the songs it saved and the music folder you choose, and can't change your own files.
-- Songs in `Music/MyMusic` stay if you remove the app. Other apps you've allowed to see your music can see them.
+- Songs in `Music/Harmony` stay if you remove the app. Other apps you've allowed to see your music can see them.
 - Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
-- Songs are converted on the phone. There is no MyMusic server.
+- Songs are converted on the phone. There is no Harmony server.
 - Links are rebuilt from the video id, which removes tracking codes.
 - The clipboard is read only when you tap Paste.
 - YouTube and GitHub (for converter updates) can see your internet address, as with any website.

@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">MyMusic</string>
+    <string name="app_name">Harmony</string>
     <string name="library">Library</string>
-    <string name="library_welcome">Songs you save from the converter appear here. To add music already on your phone, choose its folder. MyMusic can only see that folder and the ones inside it.</string>
+    <string name="library_welcome">Songs you save from the converter appear here. To add music already on your phone, choose its folder. Harmony can only see that folder and the ones inside it.</string>
     <string name="choose_folder">Choose folder</string>
     <string name="change_folder">Change folder</string>
     <string name="folder_empty">There are no songs here yet.</string>
@@ -19,7 +19,7 @@
     <string name="repeat_one">Repeating this song</string>
     <string name="error_play">Couldn’t play “%1$s”.</string>
     <string name="error_folder">This folder can’t be opened. It may have been moved or deleted.</string>
-    <string name="error_no_folder_picker">This phone’s Files app is missing or turned off, and MyMusic needs it to choose a folder.</string>
+    <string name="error_no_folder_picker">This phone’s Files app is missing or turned off, and Harmony needs it to choose a folder.</string>
     <string name="converter_title">YouTube to MP3</string>
     <string name="link_label">YouTube song or playlist link</string>
     <string name="paste">Paste</string>
@@ -32,7 +32,7 @@
     <string name="playlist">Playlist</string>
     <string name="playlist_reading">Reading the playlist…</string>
     <string name="playlist_progress">%1$d of %2$d songs</string>
-    <string name="playlist_background">You can leave the app or turn off the screen. Songs go to a folder in MyMusic named after the playlist.</string>
+    <string name="playlist_background">You can leave the app or turn off the screen. Songs go to a folder in Harmony named after the playlist.</string>
     <string name="playlist_saved">%1$d of %2$d songs are in your library.</string>
     <string name="playlist_failed">Couldn’t get:\n%1$s</string>
     <string name="playlist_resume">Convert the playlist again later to get the rest. Songs you already have are skipped.</string>
@@ -44,23 +44,23 @@
     <string name="error_empty_playlist">There are no songs to get. The playlist may be private or empty.</string>
     <string name="cancel">Cancel</string>
     <string name="save_to">Save to…</string>
-    <string name="save_to_library">Save to MyMusic</string>
+    <string name="save_to_library">Save to Harmony</string>
     <string name="play_now">Play now</string>
-    <string name="save_hint">Save it to your MyMusic library, or choose another folder or cloud drive.</string>
+    <string name="save_hint">Save it to your Harmony library, or choose another folder or cloud drive.</string>
     <string name="discard">Discard</string>
-    <string name="keep_open">Keep MyMusic open until this finishes.</string>
+    <string name="keep_open">Keep Harmony open until this finishes.</string>
     <string name="step_preparing">Getting ready…</string>
     <string name="step_updating">Updating the converter…</string>
     <string name="step_downloading">Downloading…</string>
     <string name="step_converting">Converting…</string>
     <string name="step_saving">Saving…</string>
     <string name="saved">Saved “%1$s”</string>
-    <string name="privacy_note">No account, ads or tracking. MyMusic contacts YouTube for the song and GitHub for converter updates. Both can see your internet address, as with any website.</string>
+    <string name="privacy_note">No account, ads or tracking. Harmony contacts YouTube for the song and GitHub for converter updates. Both can see your internet address, as with any website.</string>
     <string name="error_bad_link">That doesn’t look like a YouTube video or playlist link.</string>
     <string name="error_network">Couldn’t connect. Check your internet and try again.</string>
     <string name="error_bot_check">YouTube is asking for a sign-in from this connection. Try again later or on another network.</string>
     <string name="error_unavailable">This video is private, removed or not available in your country.</string>
     <string name="error_save">Couldn’t save there. Your song is still here, so try another folder.</string>
-    <string name="error_no_save_screen">This phone’s Files app is missing or turned off, and MyMusic needs it to save songs.</string>
+    <string name="error_no_save_screen">This phone’s Files app is missing or turned off, and Harmony needs it to save songs.</string>
     <string name="error_unknown">The conversion didn’t work.</string>
 </resources>

@@ -46,7 +46,7 @@ import java.io.File
 fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Android's own save screen: it lists phone folders and any cloud apps that support it,
-    // so MyMusic needs no storage permission and no access to your drives.
+    // so Harmony needs no storage permission and no access to your drives.
     val mimeType = AudioFormat.entries.firstOrNull { it.extension == state.song?.extension }?.mimeType ?: "audio/*"
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
         uri?.let(viewModel::save)

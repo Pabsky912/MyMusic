@@ -16,7 +16,7 @@ data class Song(val uri: Uri, val fileName: String) {
 data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
 
 /**
- * Your saved songs, plus the one folder you chose in Android's folder picker. MyMusic can't see anything else.
+ * Your saved songs, plus the one folder you chose in Android's folder picker. Harmony can't see anything else.
  * Folders are read when opened, so there is no index to build and new songs show up straight away.
  */
 class MusicLibrary(context: Context) {
@@ -50,7 +50,7 @@ class MusicLibrary(context: Context) {
         val tree = tree
         val id = tree?.let(DocumentsContract::getTreeDocumentId)
         val chosen = if (tree != null && id != null) chosen(tree, id) else FolderContents(emptyList(), emptyList())
-        // If the chosen folder already contains Music/MyMusic, listing it again would show songs twice.
+        // If the chosen folder already contains Music/Harmony, listing it again would show songs twice.
         val alreadyInside = tree?.authority == PHONE_STORAGE && id in setOf("primary:", "primary:Music", "primary:Music/${SavedSongs.FOLDER}")
         if (alreadyInside || saved.isEmpty()) return chosen
         return chosen.copy(folders = listOf(SAVED) + chosen.folders)

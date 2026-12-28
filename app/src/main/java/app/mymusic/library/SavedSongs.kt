@@ -13,7 +13,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Songs saved with one tap, kept in Music/MyMusic. They stay on the phone if the app is removed.
+ * Songs saved with one tap, kept in Music/Harmony. They stay on the phone if the app is removed.
  * Android 10 and newer let an app do this without permission to see any other files.
  */
 class SavedSongs(context: Context) {
@@ -78,7 +78,7 @@ class SavedSongs(context: Context) {
         get() = Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     companion object {
-        const val FOLDER = "MyMusic"
+        const val FOLDER = "Harmony"
         private const val PATH = "Music/$FOLDER/"
 
         private fun pathOf(folder: String) = if (folder.isEmpty()) PATH else "$PATH$folder/"

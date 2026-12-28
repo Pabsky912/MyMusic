@@ -38,7 +38,7 @@ class DownloadService : Service() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyMusic:playlist")
+        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Harmony:playlist")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
