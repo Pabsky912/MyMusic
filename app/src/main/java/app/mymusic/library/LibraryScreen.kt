@@ -6,7 +6,6 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -27,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -49,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -93,7 +90,7 @@ fun LibraryScreen(
     val editing by viewModel.editing.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
     val trimming by trimmer.state.collectAsStateWithLifecycle()
-    val trimmedName by trimmer.savedName.collectAsStateWithLifecycle()
+    val trimmed by trimmer.saved.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
 
     editing?.let {
@@ -120,12 +117,12 @@ fun LibraryScreen(
         Header(if (inside) nameOf(folder) else null, state.hasChosenFolder, onBack = viewModel::back, onChoose = choose)
         // Keeps its space when hidden, so the page doesn't jump.
         Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        trimmedName?.let {
+        trimmed?.let {
             LaunchedEffect(it) {
                 delay(8_000)
                 trimmer.dismissSaved()
             }
-            Text(stringResource(R.string.trim_saved, it), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.trim_saved, it.first, it.second), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.primary)
         }
         val contents = state.contents
         when {
@@ -224,28 +221,27 @@ private fun sizeOf(summary: FolderSummary?): String = when {
 private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewModel: LibraryViewModel, onOpen: () -> Unit, onEdit: () -> Unit) {
     val summary = rememberSummary(folder, viewModel)
     Column(Modifier.clip(coverShape).clickable(onClick = onOpen).padding(bottom = 16.dp)) {
-        Box {
-            FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
-            EditButton(name, onEdit, Modifier.align(Alignment.BottomEnd))
+        FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                Text(sizeOf(summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            EditButton(name, onEdit)
         }
-        Text(
-            name,
-            Modifier.padding(top = 8.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(sizeOf(summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** Small to look at, but with a full-size area to tap. */
+/** Next to the cover, not on it, so it never hides a sticker. */
 @Composable
-private fun EditButton(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick, modifier) {
-        Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_edit), "${stringResource(R.string.edit_look)}: $name", Modifier.size(16.dp), tint = Color.White)
-        }
+private fun EditButton(name: String, onClick: () -> Unit) {
+    IconButton(onClick) {
+        Icon(
+            painterResource(R.drawable.ic_edit),
+            "${stringResource(R.string.edit_look)}: $name",
+            Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -277,12 +273,12 @@ private fun FolderTop(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
-            EditButton(look?.name ?: folder.name, onEdit, Modifier.align(Alignment.BottomEnd))
-        }
+        FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(sizeOf(summary), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sizeOf(summary), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                EditButton(look?.name ?: folder.name, onEdit)
+            }
             action()
         }
     }

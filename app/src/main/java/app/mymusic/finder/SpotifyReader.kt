@@ -14,7 +14,7 @@ class SpotifyReader(private val fetch: (String) -> String = ::download) {
     /** A playlist or album, or several single songs. Blocks. */
     fun read(links: List<SpotifyLink>, isCancelled: () -> Boolean = { false }): TrackList {
         val list = links.firstOrNull { it.type != SpotifyLink.Type.TRACK }
-        if (list != null) return page(list).let { it.copy(mayBeCut = list.type == SpotifyLink.Type.PLAYLIST && it.tracks.size >= 50 && it.tracks.size % 50 == 0) }
+        if (list != null) return page(list).let { it.copy(mayBeCut = list.type == SpotifyLink.Type.PLAYLIST && it.tracks.size >= SHOWN_AT_MOST) }
         val tracks = links.take(SongList.MOST).takeWhile { !isCancelled() }.flatMap { page(it).tracks.take(1) }
         return TrackList("", tracks)
     }
@@ -29,6 +29,8 @@ class SpotifyReader(private val fetch: (String) -> String = ::download) {
     }
 
     companion object {
+        /** Spotify's public pages stop here, however long the playlist is. */
+        private const val SHOWN_AT_MOST = 100
         private val data = Regex("""<script id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
 
         internal fun parse(html: String): TrackList? {

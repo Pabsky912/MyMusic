@@ -55,7 +55,7 @@
     <string name="trim_hint">Drag the handles on the wave, or tap a time to type it. The shorter song is saved as a copy, so your original stays as it is.</string>
     <string name="trim_failed">That didn’t work with this song. Your original is unchanged.</string>
     <string name="trim_needs_android_10">Saving a shorter copy needs Android 10 or newer.</string>
-    <string name="trim_saved">Saved “%1$s”</string>
+    <string name="trim_saved">Saved “%1$s” in %2$s</string>
     <string name="trimmed_name">%1$s (trimmed)</string>
     <string name="stop">Stop</string>
     <string name="fade_in">Fade in</string>

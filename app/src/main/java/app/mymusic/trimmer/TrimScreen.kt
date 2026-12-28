@@ -2,8 +2,12 @@ package app.mymusic.trimmer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +39,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -44,7 +52,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusic.R
@@ -67,6 +76,8 @@ fun TrimScreen(state: TrimState, viewModel: TrimViewModel, onSaved: () -> Unit, 
                 modifier = Modifier.padding(end = 8.dp),
             ) { Text(stringResource(R.string.save)) }
         }
+        // Keeps its space when hidden, so the page doesn't jump.
+        Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -81,9 +92,11 @@ fun TrimScreen(state: TrimState, viewModel: TrimViewModel, onSaved: () -> Unit, 
                 }
                 return@Column
             }
-            WaveEditor(wave, state, viewModel::setStart, viewModel::setEnd)
-            TimeRow(R.string.trim_start, state.cut.startMs, viewModel::setStart)
-            TimeRow(R.string.trim_end, state.cut.endMs, viewModel::setEnd)
+            WaveEditor(wave, state, { viewModel.positionMs }, viewModel::setStart, viewModel::setEnd)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TimeBox(R.string.trim_start, state.cut.startMs, Modifier.weight(1f), viewModel::setStart)
+                TimeBox(R.string.trim_end, state.cut.endMs, Modifier.weight(1f), viewModel::setEnd)
+            }
             Text(stringResource(R.string.trim_length, time(state.cut.endMs - state.cut.startMs)), style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { if (state.playing) viewModel.stop() else viewModel.play() }) {
@@ -97,7 +110,6 @@ fun TrimScreen(state: TrimState, viewModel: TrimViewModel, onSaved: () -> Unit, 
                     FilterChip(state.cut.fadeOut, { viewModel.setFades(state.cut.fadeIn, !state.cut.fadeOut) }, { Text(stringResource(R.string.fade_out)) })
                 }
             }
-            if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(stringResource(R.string.trim_hint), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -105,7 +117,7 @@ fun TrimScreen(state: TrimState, viewModel: TrimViewModel, onSaved: () -> Unit, 
 
 /** The song as a sound wave, with a handle at each end of the part that's kept. */
 @Composable
-private fun WaveEditor(wave: Wave, state: TrimState, onStart: (Long) -> Unit, onEnd: (Long) -> Unit) {
+private fun WaveEditor(wave: Wave, state: TrimState, position: () -> Long, onStart: (Long) -> Unit, onEnd: (Long) -> Unit) {
     var width by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val step = with(density) { 4.dp.toPx() }
@@ -123,21 +135,21 @@ private fun WaveEditor(wave: Wave, state: TrimState, onStart: (Long) -> Unit, on
             .onSizeChanged { width = it.width }
             .semantics { contentDescription = label }
             .pointerInput(wave) {
-                var movingStart = true
-                var at = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { touch ->
-                        val startX = cut.startMs * size.width / wave.durationMs.toFloat()
-                        val endX = cut.endMs * size.width / wave.durationMs.toFloat()
-                        movingStart = nearestIsStart(touch.x, startX, endX)
-                        // Keeps the handle under the finger instead of jumping to it.
-                        at = if (movingStart) startX else endX
-                    },
-                ) { change, moved ->
-                    change.consume()
-                    at += moved
-                    val ms = (at / size.width * wave.durationMs).toLong()
-                    if (movingStart) onStart(ms) else onEnd(ms)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val startX = cut.startMs * size.width / wave.durationMs.toFloat()
+                    val endX = cut.endMs * size.width / wave.durationMs.toFloat()
+                    val movingStart = nearestIsStart(down.position.x, startX, endX)
+                    // Keeps the handle under the finger instead of jumping to it.
+                    val gap = (if (movingStart) startX else endX) - down.position.x
+                    fun move(finger: PointerInputChange) {
+                        finger.consume()
+                        val ms = ((finger.position.x + gap) / size.width * wave.durationMs).toLong()
+                        if (movingStart) onStart(ms) else onEnd(ms)
+                    }
+                    // Moving up or down still scrolls the page.
+                    val dragging = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> move(change) }
+                    if (dragging != null) horizontalDrag(dragging.id, ::move)
                 }
             },
     ) {
@@ -158,7 +170,7 @@ private fun WaveEditor(wave: Wave, state: TrimState, onStart: (Long) -> Unit, on
             drawCircle(kept, 12.dp.toPx(), Offset(left + thick / 2, size.height / 2))
         }
         if (state.playing) {
-            val now = x(state.positionMs)
+            val now = x(position())
             drawLine(line, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
         }
     }
@@ -168,37 +180,37 @@ private fun WaveEditor(wave: Wave, state: TrimState, onStart: (Long) -> Unit, on
 internal fun nearestIsStart(touch: Float, start: Float, end: Float): Boolean =
     if (abs(touch - start) == abs(touch - end)) touch < start else abs(touch - start) < abs(touch - end)
 
-/** A time with buttons for small steps, because a finger can't be exact on a long song. */
+/** A time you can type, with small steps below it, because a finger can't be exact on a long song. */
 @Composable
-private fun TimeRow(label: Int, ms: Long, onChange: (Long) -> Unit) {
+private fun TimeBox(label: Int, ms: Long, modifier: Modifier, onChange: (Long) -> Unit) {
     val name = stringResource(label)
     var typing by remember { mutableStateOf(false) }
     if (typing) TimeDialog(name, ms, onDismiss = { typing = false }) {
         onChange(it)
         typing = false
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        listOf(-1000L to "−1 s", -100L to "−0.1").forEach { (step, text) -> Step(name, text) { onChange(ms + step) } }
-        TextButton({ typing = true }, Modifier.semantics { contentDescription = "$name ${time(ms)}" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-            Text(time(ms), style = MaterialTheme.typography.titleMedium, textDecoration = TextDecoration.Underline)
+    Column(modifier) {
+        Text(name, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton({ typing = true }, Modifier.fillMaxWidth().semantics { contentDescription = "$name ${time(ms)}" }, shape = MaterialTheme.shapes.small) {
+            Text(time(ms), style = MaterialTheme.typography.titleLarge, maxLines = 1)
         }
-        listOf(100L to "+0.1", 1000L to "+1 s").forEach { (step, text) -> Step(name, text) { onChange(ms + step) } }
+        Row(Modifier.fillMaxWidth()) {
+            for ((step, text) in listOf(-100L to "−0.1 s", 100L to "+0.1 s")) {
+                TextButton({ onChange(ms + step) }, Modifier.weight(1f).semantics { contentDescription = "$name $text" }, contentPadding = PaddingValues(0.dp)) {
+                    Text(text, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Step(name: String, text: String, onClick: () -> Unit) =
-    TextButton(
-        onClick,
-        Modifier.semantics { contentDescription = "$name $text" },
-        contentPadding = PaddingValues(horizontal = 4.dp),
-    ) { Text(text, maxLines = 1) }
-
-@Composable
 private fun TimeDialog(name: String, ms: Long, onDismiss: () -> Unit, onDone: (Long) -> Unit) {
-    var text by remember { mutableStateOf(time(ms)) }
-    val typed = parseTime(text)
+    // Everything is selected, so typing replaces the old time.
+    var text by remember { time(ms).let { mutableStateOf(TextFieldValue(it, TextRange(0, it.length))) } }
+    val typed = parseTime(text.text)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(name) },
@@ -206,6 +218,7 @@ private fun TimeDialog(name: String, ms: Long, onDismiss: () -> Unit, onDone: (L
             OutlinedTextField(
                 text,
                 { text = it },
+                Modifier.focusRequester(focus),
                 label = { Text(stringResource(R.string.trim_type_time)) },
                 isError = typed == null,
                 singleLine = true,

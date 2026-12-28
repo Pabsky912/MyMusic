@@ -3,6 +3,9 @@ package app.mymusic.trimmer
 import android.app.Application
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
@@ -33,7 +36,6 @@ data class TrimState(
     val wave: Wave? = null,
     val cut: Cut = Cut(0, 0),
     val playing: Boolean = false,
-    val positionMs: Long = 0,
     val saving: Boolean = false,
     val failed: Boolean = false,
 )
@@ -45,10 +47,14 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null when no song is being trimmed. */
     val state = _state.asStateFlow()
-    private val _savedName = MutableStateFlow<String?>(null)
+    private val _saved = MutableStateFlow<Pair<String, String>?>(null)
 
-    /** The new song, to tell you it's there. */
-    val savedName = _savedName.asStateFlow()
+    /** The new song and the folder it's in, to tell you where it went. */
+    val saved = _saved.asStateFlow()
+
+    /** Where the preview is. Separate from [state], so only the moving line is redrawn. */
+    var positionMs by mutableLongStateOf(0)
+        private set
     private var job: Job? = null
     private var file: File? = null
     private var player: ExoPlayer? = null
@@ -56,7 +62,7 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(song: Song, folder: Folder) {
         release()
-        _savedName.value = null
+        _saved.value = null
         _state.value = TrimState(song, folder)
         job = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { trimmer.open(song).let { it to trimmer.wave(it) } } }
@@ -91,11 +97,12 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
         }
         player.seekTo((fromMs ?: cut.startMs).coerceIn(cut.startMs, cut.endMs))
         player.play()
+        positionMs = player.currentPosition
         _state.update { it?.copy(playing = true) }
         following?.cancel()
         following = viewModelScope.launch {
             while (player.playWhenReady && player.currentPosition < cut.endMs && player.playbackState != ExoPlayer.STATE_ENDED && player.playerError == null) {
-                _state.update { it?.copy(positionMs = player.currentPosition) }
+                positionMs = player.currentPosition
                 delay(30)
             }
             stop()
@@ -123,13 +130,15 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
                     val cut = trimmer.cut(file, state.cut, title)
                     val named = File(cut.parentFile, "$title.${state.song.fileName.substringAfterLast('.')}")
                     if (!cut.renameTo(named)) throw java.io.IOException("Couldn't name the song")
-                    val saved = SavedSongs(app).save(named, mimeTypeOf(named.extension), savedFolderOf(state.song, state.folder))
-                    if (OwnLibraries.isOwn(state.folder.id)) OwnLibraries(app).add(state.folder.id, listOf(saved))
-                    saved
+                    val into = savedFolderOf(state.song, state.folder)
+                    val saved = SavedSongs(app).save(named, mimeTypeOf(named.extension), into)
+                    val own = OwnLibraries.isOwn(state.folder.id)
+                    if (own) OwnLibraries(app).add(state.folder.id, listOf(saved))
+                    saved.title to if (own) state.folder.name else into.ifEmpty { SavedSongs.FOLDER }
                 }
             }
             result.onSuccess {
-                _savedName.value = it.title
+                _saved.value = it
                 close()
                 onSaved()
             }.onFailure { _state.update { it?.copy(saving = false, failed = true) } }
@@ -137,7 +146,7 @@ class TrimViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissSaved() {
-        _savedName.value = null
+        _saved.value = null
     }
 
     fun close() {

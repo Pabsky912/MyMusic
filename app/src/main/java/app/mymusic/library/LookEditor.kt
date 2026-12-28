@@ -100,6 +100,14 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            OutlinedTextField(
+                value = look.name ?: editing.folder.name,
+                onValueChange = { name -> viewModel.changeLook { it.copy(name = name.take(80)) } },
+                label = { Text(stringResource(R.string.name)) },
+                supportingText = if (OwnLibraries.isOwn(editing.folder.id)) null else ({ Text(stringResource(R.string.name_hint)) }),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             val stickers by rememberUpdatedState(look.stickers)
             val current by rememberUpdatedState(selected)
             FolderCover(
@@ -183,14 +191,6 @@ fun LookEditor(editing: Editing, viewModel: LibraryViewModel, modifier: Modifier
             }
             if (editing.photoFailed) Text(stringResource(R.string.cover_photo_failed), color = MaterialTheme.colorScheme.error)
 
-            OutlinedTextField(
-                value = look.name ?: editing.folder.name,
-                onValueChange = { name -> viewModel.changeLook { it.copy(name = name.take(80)) } },
-                label = { Text(stringResource(R.string.name)) },
-                supportingText = if (OwnLibraries.isOwn(editing.folder.id)) null else ({ Text(stringResource(R.string.name_hint)) }),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
             if (!editing.isNew && OwnLibraries.isOwn(editing.folder.id)) {
                 TextButton(onClick = { askDelete = true }) {
                     Text(stringResource(R.string.delete_library), color = MaterialTheme.colorScheme.error)

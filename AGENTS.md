@@ -89,6 +89,7 @@ You need JDK 17 or newer and the Android SDK (see `compileSdk` in `app/build.gra
 
 ## Not built yet
 
-1. Signing in to OneDrive and Google Drive, to browse and download whole folders. The owner chose sign-in over picking
-   single files. It needs an app registration with Microsoft and Google that only the owner can make.
+1. Signing in to OneDrive and Google Drive, to browse folders, play songs from them without downloading, and download
+   whole folders with their layout. The owner chose sign-in over picking single files. It needs an app registration
+   with Microsoft and Google that only the owner can make.
 2. Sending finished playlists straight to OneDrive.
