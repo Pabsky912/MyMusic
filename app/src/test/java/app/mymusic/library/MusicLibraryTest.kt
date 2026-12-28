@@ -1,0 +1,26 @@
+package app.mymusic.library
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MusicLibraryTest {
+    @Test
+    fun `sorts numbers by value and ignores capitals`() {
+        val names = listOf("10 Ten", "b", "2 Two", "A", "1 One", "Track 9", "track 10", "00000000000000000000003 Three")
+        assertEquals(
+            listOf("1 One", "2 Two", "00000000000000000000003 Three", "10 Ten", "A", "b", "Track 9", "track 10"),
+            names.sortedWith(NaturalOrder),
+        )
+    }
+
+    @Test
+    fun `recognises songs by type or by name`() {
+        assertTrue(MusicLibrary.isAudio("song", "audio/mpeg"))
+        assertTrue(MusicLibrary.isAudio("Song.OPUS", "application/octet-stream"))
+        assertFalse(MusicLibrary.isAudio("cover.jpg", "image/jpeg"))
+        assertFalse(MusicLibrary.isAudio("list.m3u", "audio/x-mpegurl"))
+        assertFalse(MusicLibrary.isAudio("mp3", ""))
+    }
+}

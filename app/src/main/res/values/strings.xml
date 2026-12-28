@@ -1,5 +1,25 @@
 <resources>
     <string name="app_name">MyMusic</string>
+    <string name="library">Library</string>
+    <string name="library_welcome">Songs you save from the converter appear here. To add music already on your phone, choose its folder. MyMusic can only see that folder and the ones inside it.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="change_folder">Change folder</string>
+    <string name="folder_empty">There are no songs here yet.</string>
+    <string name="play_all">Play all</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="back">Back</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next song</string>
+    <string name="previous">Previous song</string>
+    <string name="shuffle_on">Shuffle is on</string>
+    <string name="shuffle_off">Shuffle is off</string>
+    <string name="repeat_off">Repeat is off</string>
+    <string name="repeat_all">Repeating all</string>
+    <string name="repeat_one">Repeating this song</string>
+    <string name="error_play">Couldn’t play “%1$s”.</string>
+    <string name="error_folder">This folder can’t be opened. It may have been moved or deleted.</string>
+    <string name="error_no_folder_picker">This phone’s Files app is missing or turned off, and MyMusic needs it to choose a folder.</string>
     <string name="converter_title">YouTube to MP3</string>
     <string name="link_label">YouTube link</string>
     <string name="paste">Paste</string>
@@ -8,7 +28,9 @@
     <string name="format_m4a">M4A (fastest)</string>
     <string name="cancel">Cancel</string>
     <string name="save_to">Save to…</string>
-    <string name="save_hint">Choose a folder on your phone, or a cloud drive if it appears in the list.</string>
+    <string name="save_to_library">Save to MyMusic</string>
+    <string name="play_now">Play now</string>
+    <string name="save_hint">Save it to your MyMusic library, or choose another folder or cloud drive.</string>
     <string name="discard">Discard</string>
     <string name="keep_open">Keep MyMusic open until this finishes.</string>
     <string name="step_preparing">Getting ready…</string>

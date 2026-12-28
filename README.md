@@ -5,20 +5,29 @@ A private music app for Android, for personal use. No account, ads or tracking.
 ## What works now
 
 **YouTube to MP3.** Paste a link, or tap Share > MyMusic in the YouTube app. The phone downloads the
-sound, makes an MP3 (or keeps the original M4A, which is faster) with title and cover art, then asks where to save it using Android's own save screen.
+sound and makes an MP3 (or keeps the original M4A, which is faster) with title and cover art.
+**Save to MyMusic** puts it in the app's library (the `Music/MyMusic` folder, Android 10 or newer), and
+**Save to…** lets you pick any other folder or cloud drive.
+
+**Library and player.** Choose your music folder once, browse the folders inside it, and play a song, a folder
+or everything shuffled. Music keeps playing with the screen off, with lock screen, notification and headphone
+controls. Titles come from file names; artists and covers come from the files.
 
 ## Roadmap
 
 1. **Converter**: done, version 0.1.
-2. **Library and player**: pick your music folder, browse its subfolders, and play with the screen off and
-   from the lock screen.
+2. **Library and player**: done, version 0.2.
 3. **Google Drive and OneDrive**: sign in, browse your sorted folders, and stream songs.
 4. **Offline folders**: download a whole cloud folder into the app.
 5. **Extras**: playlists, search, queue, shuffle, sleep timer.
 
 ## Privacy and safety
 
-- The only permission is internet access. The app can't see your files, contacts, location or accounts.
+- The app asks for internet access and for playing music in the background. It can't see your contacts,
+  location or accounts.
+- It can only see the songs it saved and the music folder you choose, and can't change your own files.
+- Songs in `Music/MyMusic` stay if you remove the app. Other apps you've allowed to see your music can see them.
+- Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
 - Songs are converted on the phone. There is no MyMusic server.
 - Links are rebuilt from the video id, which removes tracking codes.
 - The clipboard is read only when you tap Paste.
@@ -43,4 +52,4 @@ The app is written to `app/build/outputs/apk/debug/app-debug.apk`. Add `-Pemulat
 
 [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0), yt-dlp, FFmpeg, QuickJS and
 Jetpack Compose. The share, convert and save workflow is inspired by [Seal](https://github.com/JunkFood02/Seal);
-no Seal code is used.
+no Seal code is used. Playback uses Jetpack Media3.

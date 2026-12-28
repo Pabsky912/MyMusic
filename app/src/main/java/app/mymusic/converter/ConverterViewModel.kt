@@ -2,9 +2,12 @@ package app.mymusic.converter
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusic.MyMusicApp
+import app.mymusic.library.Song
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,8 @@ data class ConverterState(
     val progress: Float? = null,
     val song: File? = null,
     val savedName: String? = null,
+    /** Set when the song went into the library, so it can be played from here. */
+    val savedSong: Song? = null,
     val problem: Problem? = null,
     val problemDetail: String? = null,
 ) {
@@ -42,7 +47,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onFormatChanged(format: AudioFormat) = _state.update { it.copy(format = format) }
 
-    fun onLinkChanged(link: String) = _state.update { it.copy(link = link, problem = null, problemDetail = null, savedName = null) }
+    fun onLinkChanged(link: String) = _state.update { it.copy(link = link, problem = null, problemDetail = null, savedName = null, savedSong = null) }
 
     /** A link shared from another app is filled in, never started: you decide when to convert. */
     fun onLinkShared(text: String) {
@@ -88,15 +93,23 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { converter.cancel(job) }
     }
 
-    fun save(destination: Uri) {
+    fun save(destination: Uri) = save {
+        converter.save(it, destination)
+        null
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun saveToLibrary() = save(converter::saveToLibrary)
+
+    private fun save(store: (File) -> Song?) {
         val song = _state.value.song ?: return
         if (_state.value.busy) return
         _state.update { it.copy(step = Step.SAVING, progress = null, problem = null, problemDetail = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { converter.save(song, destination) }
+            val result = runCatching { store(song) }
             if (result.isSuccess) converter.discard()
             _state.update {
-                if (result.isSuccess) ConverterState(format = it.format, savedName = song.nameWithoutExtension)
+                if (result.isSuccess) ConverterState(format = it.format, savedName = song.nameWithoutExtension, savedSong = result.getOrNull())
                 else it.copy(step = null, problem = Problem.SAVE, problemDetail = result.exceptionOrNull()?.message)
             }
         }

@@ -1,0 +1,95 @@
+package app.mymusic
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mymusic.converter.ConverterScreen
+import app.mymusic.converter.ConverterViewModel
+import app.mymusic.library.LibraryScreen
+import app.mymusic.library.LibraryViewModel
+import app.mymusic.player.MiniPlayer
+import app.mymusic.player.NowPlaying
+import app.mymusic.player.PlayerViewModel
+import kotlinx.coroutines.delay
+
+private enum class Tab(val label: Int, val icon: Int) {
+    LIBRARY(R.string.library, R.drawable.ic_music),
+    CONVERT(R.string.convert, R.drawable.ic_download),
+}
+
+/** [sharedLinks] goes up each time a link is shared to the app, which opens the converter. */
+@Composable
+fun AppScreen(library: LibraryViewModel, player: PlayerViewModel, converter: ConverterViewModel, sharedLinks: Int) {
+    var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
+    var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    val playing by player.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(sharedLinks) {
+        if (sharedLinks > 0) {
+            tab = Tab.CONVERT
+            nowPlayingOpen = false
+        }
+    }
+
+    if (nowPlayingOpen && playing.songId != null) {
+        BackHandler { nowPlayingOpen = false }
+        NowPlaying(playing, player, onClose = { nowPlayingOpen = false })
+        return
+    }
+
+    Scaffold(
+        bottomBar = {
+            Column {
+                playing.failedTitle?.let {
+                    LaunchedEffect(it) {
+                        delay(6_000)
+                        player.dismissFailure()
+                    }
+                    Text(
+                        stringResource(R.string.error_play, it),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    )
+                }
+                if (playing.songId != null) {
+                    MiniPlayer(playing, onOpen = { nowPlayingOpen = true }, onPlayPause = player::playPause, onNext = player::next)
+                }
+                NavigationBar {
+                    Tab.entries.forEach {
+                        NavigationBarItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), contentDescription = null) },
+                            label = { Text(stringResource(it.label)) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
+        when (tab) {
+            Tab.LIBRARY -> LibraryScreen(library, playing.songId, player::play, player::shuffle, modifier)
+            Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
+        }
+    }
+}

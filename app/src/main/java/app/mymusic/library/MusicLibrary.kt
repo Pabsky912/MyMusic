@@ -1,0 +1,124 @@
+package app.mymusic.library
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import java.io.IOException
+
+data class Folder(val id: String, val name: String)
+
+data class Song(val uri: Uri, val fileName: String) {
+    val title get() = fileName.substringBeforeLast('.')
+}
+
+data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
+
+/**
+ * Your saved songs, plus the one folder you chose in Android's folder picker. MyMusic can't see anything else.
+ * Folders are read when opened, so there is no index to build and new songs show up straight away.
+ */
+class MusicLibrary(context: Context) {
+    private val resolver = context.contentResolver
+    private val saved = SavedSongs(context)
+
+    val hasChosenFolder get() = tree != null
+
+    /** The chosen folder, or null if none is chosen or access was withdrawn. */
+    private val tree: Uri?
+        get() = resolver.persistedUriPermissions.filter { it.isReadPermission }.maxByOrNull { it.persistedTime }?.uri
+
+    fun choose(folder: Uri) {
+        resolver.takePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Give up access to the previous folder.
+        resolver.persistedUriPermissions.map { it.uri }.filter { it != folder }.forEach {
+            resolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    @Throws(IOException::class)
+    fun contents(folder: Folder): FolderContents = when (folder) {
+        HOME -> home()
+        SAVED -> FolderContents(emptyList(), saved.list())
+        else -> chosen(tree ?: throw IOException("No music folder"), folder.id)
+    }
+
+    private fun home(): FolderContents {
+        val tree = tree
+        val id = tree?.let(DocumentsContract::getTreeDocumentId)
+        val chosen = if (tree != null && id != null) chosen(tree, id) else FolderContents(emptyList(), emptyList())
+        // If the chosen folder already contains Music/MyMusic, listing it again would show songs twice.
+        val alreadyInside = tree?.authority == PHONE_STORAGE && id in setOf("primary:", "primary:Music", "primary:Music/${SavedSongs.FOLDER}")
+        if (alreadyInside || saved.list().isEmpty()) return chosen
+        return chosen.copy(folders = listOf(SAVED) + chosen.folders)
+    }
+
+    private fun chosen(tree: Uri, folderId: String): FolderContents {
+        val folders = mutableListOf<Folder>()
+        val songs = mutableListOf<Song>()
+        query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)) { id, name, type ->
+            when {
+                name.startsWith(".") -> Unit
+                type == Document.MIME_TYPE_DIR -> folders += Folder(id, name)
+                isAudio(name, type) -> songs += Song(DocumentsContract.buildDocumentUriUsingTree(tree, id), name)
+            }
+        }
+        return FolderContents(folders.sortedWith(compareBy(NaturalOrder) { it.name }), songs.sortedWith(compareBy(NaturalOrder) { it.fileName }))
+    }
+
+    /** Every song in [folder] and the folders inside it, in the order they're shown. */
+    @Throws(IOException::class)
+    fun songsUnder(folder: Folder): List<Song> {
+        val contents = contents(folder)
+        return contents.folders.flatMap(::songsUnder) + contents.songs
+    }
+
+    private fun <T> query(uri: Uri, read: (id: String, name: String, type: String) -> T): List<T> {
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        try {
+            val cursor = resolver.query(uri, columns, null, null, null) ?: throw IOException("Folder can't be read")
+            return cursor.use {
+                buildList { while (it.moveToNext()) add(read(it.getString(0), it.getString(1).orEmpty(), it.getString(2).orEmpty())) }
+            }
+        } catch (e: RuntimeException) {
+            // Storage apps report a missing folder or withdrawn access with various runtime exceptions.
+            throw IOException(e)
+        }
+    }
+
+    companion object {
+        const val PHONE_STORAGE = "com.android.externalstorage.documents"
+
+        /** What the Library tab opens with. */
+        val HOME = Folder("mymusic:home", "")
+
+        /** Songs saved by the converter. */
+        val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
+
+        private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mka")
+        private val playlistTypes = setOf("audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls")
+
+        internal fun isAudio(name: String, type: String): Boolean =
+            (type.startsWith("audio/") && type !in playlistTypes) || name.substringAfterLast('.', "").lowercase() in audioExtensions
+    }
+}
+
+/** Sorts "2 Song" before "10 Song" and ignores capitals. */
+object NaturalOrder : Comparator<String> {
+    private val chunks = Regex("""\d+|\D+""")
+
+    override fun compare(a: String, b: String): Int {
+        val left = chunks.findAll(a).map { it.value }.toList()
+        val right = chunks.findAll(b).map { it.value }.toList()
+        for ((x, y) in left.zip(right)) {
+            val result = if (x[0].isDigit() && y[0].isDigit()) {
+                x.toBigInteger().compareTo(y.toBigInteger())
+            } else {
+                String.CASE_INSENSITIVE_ORDER.compare(x, y)
+            }
+            if (result != 0) return result
+        }
+        return left.size - right.size
+    }
+}

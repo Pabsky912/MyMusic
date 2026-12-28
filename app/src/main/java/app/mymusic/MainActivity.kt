@@ -14,18 +14,25 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import app.mymusic.converter.ConverterScreen
 import app.mymusic.converter.ConverterViewModel
+import app.mymusic.library.LibraryViewModel
+import app.mymusic.player.PlayerViewModel
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: ConverterViewModel by viewModels()
+    private val converter: ConverterViewModel by viewModels()
+    private val library: LibraryViewModel by viewModels()
+    private val player: PlayerViewModel by viewModels()
+    private var sharedLinks by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleShare(intent)
-        setContent { MyMusicTheme { ConverterScreen(viewModel) } }
+        setContent { MyMusicTheme { AppScreen(library, player, converter, sharedLinks) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -35,7 +42,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShare(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND) {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let(viewModel::onLinkShared)
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let {
+                converter.onLinkShared(it)
+                sharedLinks++
+            }
         }
     }
 }

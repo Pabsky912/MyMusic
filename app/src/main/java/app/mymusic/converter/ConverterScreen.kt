@@ -21,7 +21,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,11 +35,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
+import app.mymusic.library.SavedSongs
+import app.mymusic.library.Song
 import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun ConverterScreen(viewModel: ConverterViewModel) {
+fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Android's own save screen: it lists phone folders and any cloud apps that support it,
     // so MyMusic needs no storage permission and no access to your drives.
@@ -48,37 +49,36 @@ fun ConverterScreen(viewModel: ConverterViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
         uri?.let(viewModel::save)
     }
-    Scaffold { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.headlineMedium)
+    Column(
+        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.headlineMedium)
 
-            val song = state.song
-            when {
-                state.busy -> Working(state, viewModel::cancel)
-                song != null -> Ready(song, onSave = {
-                    try {
-                        picker.launch(song.name)
-                    } catch (_: ActivityNotFoundException) {
-                        viewModel.onNoSaveScreen()
-                    }
-                }, onDiscard = viewModel::discard)
-                else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert)
-            }
-
-            state.savedName?.let {
-                Text(stringResource(R.string.saved, it), color = MaterialTheme.colorScheme.primary)
-            }
-            state.problem?.let { ProblemMessage(it, state.problemDetail) }
-
-            Text(
-                stringResource(R.string.privacy_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val song = state.song
+        when {
+            state.busy -> Working(state, viewModel::cancel)
+            song != null -> Ready(song, onSaveToLibrary = { if (SavedSongs.SUPPORTED) viewModel.saveToLibrary() }, onSave = {
+                try {
+                    picker.launch(song.name)
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.onNoSaveScreen()
+                }
+            }, onDiscard = viewModel::discard)
+            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert)
         }
+
+        state.savedName?.let {
+            Text(stringResource(R.string.saved, it), color = MaterialTheme.colorScheme.primary)
+            state.savedSong?.let { song -> OutlinedButton(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) } }
+        }
+        state.problem?.let { ProblemMessage(it, state.problemDetail) }
+
+        Text(
+            stringResource(R.string.privacy_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -147,13 +147,16 @@ private fun Working(state: ConverterState, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun Ready(song: File, onSave: () -> Unit, onDiscard: () -> Unit) {
+private fun Ready(song: File, onSaveToLibrary: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(song.nameWithoutExtension, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.save_hint), style = MaterialTheme.typography.bodyMedium)
+            if (SavedSongs.SUPPORTED) {
+                Button(onClick = onSaveToLibrary, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save_to_library)) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onSave) { Text(stringResource(R.string.save_to)) }
+                OutlinedButton(onClick = onSave) { Text(stringResource(R.string.save_to)) }
                 TextButton(onClick = onDiscard) { Text(stringResource(R.string.discard)) }
             }
         }

@@ -2,6 +2,10 @@ package app.mymusic.converter
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
+import app.mymusic.library.SavedSongs
+import app.mymusic.library.Song
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -86,6 +90,14 @@ class Converter(private val context: Context) {
     fun save(song: File, destination: Uri) {
         val output = context.contentResolver.openOutputStream(destination, "w") ?: throw IOException("No output")
         output.use { out -> song.inputStream().use { it.copyTo(out) } }
+    }
+
+    /** Puts the song in the app's own library. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Throws(IOException::class)
+    fun saveToLibrary(song: File): Song {
+        val format = AudioFormat.entries.first { it.extension == song.extension }
+        return SavedSongs(context).save(song, format.mimeType)
     }
 
     private fun run(
