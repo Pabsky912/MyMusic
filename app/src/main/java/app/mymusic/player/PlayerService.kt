@@ -78,6 +78,11 @@ class PlayerService : MediaSessionService() {
             if (isPlaying) failures = 0
         }
 
+        /** After an error the player is stopped, and skipping alone would change the song without playing it. */
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && player.playbackState == Player.STATE_IDLE) player.prepare()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             // Without internet or a sign-in, the next cloud song would fail too.
             val offline = error.errorCode in noInternet || generateSequence<Throwable>(error) { it.cause }.any { it is CloudException && it.problem in stopping }

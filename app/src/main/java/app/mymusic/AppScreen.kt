@@ -130,7 +130,7 @@ fun AppScreen(
         when (tab) {
             Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing.songId, player::play, player::shuffle, addToQueue, onDeleted = player::forget, modifier)
             Tab.SONGS -> SongsScreen(songs, library, cloud, playing.songId, player::play, player::shuffle, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
-            Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
+            Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, modifier)
         }
     }
 }

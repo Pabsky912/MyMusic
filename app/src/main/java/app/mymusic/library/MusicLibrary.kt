@@ -98,6 +98,13 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
     private fun inSaved(path: String): List<PhoneFile> = saved.list(path).map { PhoneFile(it, path.substringAfterLast('/').ifEmpty { SavedSongs.FOLDER }) } +
         saved.folders(path).flatMap { inSaved(if (path.isEmpty()) it else "$path/$it") }
 
+    /** The songs in a saved song's folder, so something can play after it. */
+    fun songsAround(song: Song): List<Song> {
+        val path = saved.folderOf(song.uri) ?: return listOf(song)
+        val songs = contents(if (path.isEmpty()) SAVED else Folder("$SAVED_PREFIX$path", "")).songs
+        return if (song in songs) songs else listOf(song)
+    }
+
     /** Song files really inside [folder] on the phone, not ones it only points at. */
     @Throws(IOException::class)
     fun filesUnder(folder: Folder): List<Song> {

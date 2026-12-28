@@ -154,7 +154,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         for (index in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) if (player.getMediaItemAt(index).isAdded) player.removeMediaItem(index)
     }
 
-    fun next() = withPlayer { it.seekToNext() }
+    /** After the last song it goes round to the first. */
+    fun next() = withPlayer { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else if (it.mediaItemCount > 1) it.seekToDefaultPosition(0) }
 
     fun previous() = withPlayer { it.seekToPrevious() }
 

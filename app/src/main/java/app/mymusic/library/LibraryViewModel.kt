@@ -129,6 +129,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Plays a song and then the rest of its folder. */
+    fun playFrom(song: Song, play: (List<Song>, Int) -> Unit) {
+        viewModelScope.launch {
+            val songs = withContext(Dispatchers.IO) { runCatching { library.songsAround(song) }.getOrDefault(listOf(song)) }
+            play(songs, songs.indexOf(song))
+        }
+    }
+
     private fun load(path: List<Folder>) {
         loading?.cancel()
         _state.update {
