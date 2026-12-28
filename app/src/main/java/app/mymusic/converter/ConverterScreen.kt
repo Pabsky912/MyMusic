@@ -97,7 +97,7 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
 
         state.savedName?.let {
             Text(stringResource(R.string.saved, it), color = MaterialTheme.colorScheme.primary)
-            if (state.savedSong != null) ShowInFiles("")
+            if (state.savedSong != null) ShowInFiles(SavedSongs.PLACE)
             state.savedSong?.let { song -> OutlinedButton(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) } }
         }
         state.problem?.let { ProblemMessage(it, state.problemDetail) }
@@ -235,7 +235,7 @@ fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Un
                 Text(stringResource(R.string.playlist_background), style = MaterialTheme.typography.bodySmall)
             } else if (state.total > 0) {
                 Text(stringResource(R.string.playlist_saved, state.saved + state.skipped, state.total))
-                if (state.saved + state.skipped > 0) ShowInFiles("")
+                if (state.saved + state.skipped > 0) ShowInFiles(SavedSongs.PLACE)
             }
             if (state.failed.isNotEmpty()) {
                 Text(

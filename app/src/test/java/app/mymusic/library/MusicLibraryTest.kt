@@ -33,6 +33,15 @@ class MusicLibraryTest {
     }
 
     @Test
+    fun `knows where folders are on the phone`() {
+        assertEquals("Music/Harmony", MusicLibrary.placeOf(MusicLibrary.SAVED))
+        assertEquals("Music/Harmony/Album/CD 1", MusicLibrary.placeOf(Folder("mymusic:saved/Album/CD 1", "CD 1")))
+        assertEquals("Music/Fiesta", MusicLibrary.placeOf(Folder("primary:Music/Fiesta", "Fiesta")))
+        assertEquals(null, MusicLibrary.placeOf(Folder("1234-5678:Music", "Music")))
+        assertEquals(null, MusicLibrary.placeOf(Folder("mymusic:cloud/onedrive/1", "Rock")))
+    }
+
+    @Test
     fun `keeps your order and puts new songs at the end`() {
         val order = listOf("c", "gone", "a")
         assertEquals(listOf("c", "a", "b", "d"), SongOrder.arranged(listOf("a", "b", "c", "d"), order) { it })

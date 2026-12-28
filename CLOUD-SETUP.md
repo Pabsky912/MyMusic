@@ -3,7 +3,7 @@
 You do this once for each service. Microsoft and Google want to know which app is asking for your files, and only you
 can register your own copy of Harmony. It's easiest on a computer, with the phone next to you.
 
-In Harmony, open **Library › Add cloud album**, pick the service and tap **First-time setup**. The app shows the values
+In Harmony, open **Library › Add › Add cloud album**, pick the service and tap **First-time setup**. The app shows the values
 you need, with Copy buttons.
 
 These steps come from the companies' own pages in December 2026. Buttons may have moved since.

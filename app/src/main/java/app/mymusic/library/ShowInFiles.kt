@@ -19,20 +19,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.mymusic.R
 
-/** Says where saved songs are on the phone, and opens that folder. [path] is a folder in Music/Harmony, or empty for the top. */
+/** Says where songs are on the phone, and opens that folder. [place] is like "Music/Harmony/Road Trip". */
 @Composable
-fun ShowInFiles(path: String, modifier: Modifier = Modifier) {
+fun ShowInFiles(place: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var failed by remember { mutableStateOf(false) }
-    val place = listOf("Music", SavedSongs.FOLDER) + path.split('/').filter { it.isNotEmpty() }
     Column(modifier) {
         Text(
-            stringResource(R.string.where_songs_are, place.joinToString(" › ")),
+            stringResource(R.string.where_songs_are, place.replace("/", " › ")),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (failed) Text(stringResource(R.string.show_in_files_failed), style = MaterialTheme.typography.bodySmall)
-        else TextButton(onClick = { failed = !openInFiles(context, place.joinToString("/")) }, contentPadding = PaddingValues()) {
+        else TextButton(onClick = { failed = !openInFiles(context, place) }, contentPadding = PaddingValues()) {
             Text(stringResource(R.string.show_in_files))
         }
     }

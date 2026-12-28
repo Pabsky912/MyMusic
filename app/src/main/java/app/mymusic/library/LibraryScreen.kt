@@ -181,8 +181,7 @@ fun LibraryScreen(
                         }
                     }
                 }
-                val savedIn = if (folder == MusicLibrary.SAVED) "" else folder.id.removePrefix(MusicLibrary.SAVED_PREFIX).takeIf { it != folder.id }
-                if (savedIn != null) wide("place") { ShowInFiles(savedIn, Modifier.padding(bottom = 8.dp)) }
+                MusicLibrary.placeOf(folder)?.let { wide("place") { ShowInFiles(it, Modifier.padding(bottom = 8.dp)) } }
                 if (cloud != null && (downloading.running || downloading.finished || downloading.problem != null)) {
                     wide("downloading") {
                         Box(Modifier.padding(bottom = 16.dp)) { PlaylistCard(downloading, viewModel::cancelDownload, viewModel::dismissDownload) }
@@ -211,7 +210,8 @@ fun LibraryScreen(
                         Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
                             OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
-                            if (cloud != null) TextButton(onClick = { download() }, enabled = !downloading.running) { Text(stringResource(R.string.download)) }
+                            if (!inside) AddButton(onNewLibrary = viewModel::newLibrary, onCloud = clouds::open)
+                            else if (cloud != null) TextButton(onClick = { download() }, enabled = !downloading.running) { Text(stringResource(R.string.download)) }
                             else TextButton(onClick = {
                                 viewModel.collect { all -> all.filter { Clouds.cloudOf(it.uri) == null }.takeIf { it.isNotEmpty() }?.let(viewModel::send) }
                             }) { Text(stringResource(R.string.send_to)) }
@@ -308,6 +308,25 @@ private fun EditButton(name: String, onClick: () -> Unit) {
             Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** The same as the tiles at the end, without scrolling past every folder. */
+@Composable
+private fun AddButton(onNewLibrary: () -> Unit, onCloud: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text(stringResource(R.string.add)) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.new_library)) }, onClick = {
+                open = false
+                onNewLibrary()
+            })
+            DropdownMenuItem(text = { Text(stringResource(R.string.cloud_add)) }, onClick = {
+                open = false
+                onCloud()
+            })
+        }
     }
 }
 

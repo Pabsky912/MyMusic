@@ -87,7 +87,8 @@ class SavedSongs(context: Context) {
 
     companion object {
         const val FOLDER = "Harmony"
-        private const val PATH = "Music/$FOLDER/"
+        const val PLACE = "Music/$FOLDER"
+        private const val PATH = "$PLACE/"
 
         private fun pathOf(folder: String) = if (folder.isEmpty()) PATH else "$PATH$folder/"
 

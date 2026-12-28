@@ -144,6 +144,14 @@ class MusicLibrary(context: Context, private val clouds: Clouds) {
         val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
         const val SAVED_PREFIX = "mymusic:saved/"
 
+        /** Where a folder is in the phone's internal storage, or null if it isn't there. */
+        fun placeOf(folder: Folder): String? = when {
+            folder == SAVED -> SavedSongs.PLACE
+            folder.id.startsWith(SAVED_PREFIX) -> "${SavedSongs.PLACE}/${folder.id.removePrefix(SAVED_PREFIX)}"
+            folder.id.startsWith("primary:") -> folder.id.removePrefix("primary:").ifEmpty { null }
+            else -> null
+        }
+
         private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mka")
         private val playlistTypes = setOf("audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls")
 

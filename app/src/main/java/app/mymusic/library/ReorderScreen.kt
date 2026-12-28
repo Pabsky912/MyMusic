@@ -120,7 +120,7 @@ fun ReorderScreen(reordering: Reordering, onSave: (List<Song>) -> Unit, onClose:
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.cancel)) }
-            Text(stringResource(R.string.change_order), Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.order), Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { songs = songs.sortedWith(compareBy(NaturalOrder) { it.fileName }) }) { Text(stringResource(R.string.order_by_name)) }
             Button(onClick = { onSave(songs) }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.save)) }
         }
