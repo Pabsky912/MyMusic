@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">MyMusic</string>
+    <string name="converter_title">YouTube to MP3</string>
+    <string name="link_label">YouTube link</string>
+    <string name="paste">Paste</string>
+    <string name="convert">Convert to MP3</string>
+    <string name="cancel">Cancel</string>
+    <string name="save_to">Save to…</string>
+    <string name="save_hint">Choose a folder on your phone, or a cloud drive if it appears in the list.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_open">Keep MyMusic open until this finishes.</string>
+    <string name="step_preparing">Getting ready…</string>
+    <string name="step_updating">Updating the converter…</string>
+    <string name="step_downloading">Downloading…</string>
+    <string name="step_converting">Making the MP3…</string>
+    <string name="step_saving">Saving…</string>
+    <string name="saved">Saved “%1$s”</string>
+    <string name="privacy_note">No account, ads or tracking. MyMusic contacts YouTube for the song and GitHub for converter updates. Both can see your internet address, as with any website.</string>
+    <string name="error_bad_link">That doesn’t look like a YouTube video link.</string>
+    <string name="error_network">Couldn’t connect. Check your internet and try again.</string>
+    <string name="error_bot_check">YouTube is asking for a sign-in from this connection. Try again later or on another network.</string>
+    <string name="error_unavailable">This video is private, removed or not available in your country.</string>
+    <string name="error_save">Couldn’t save there. Your song is still here, so try another folder.</string>
+    <string name="error_unknown">The conversion didn’t work.</string>
+</resources>
