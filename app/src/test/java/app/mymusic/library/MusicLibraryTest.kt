@@ -16,6 +16,14 @@ class MusicLibraryTest {
     }
 
     @Test
+    fun `makes safe folder names from playlist titles`() {
+        assertEquals("AC DC Best of 100", SavedSongs.cleanFolder("AC/DC: Best of 100%"))
+        assertEquals("secret", SavedSongs.cleanFolder("../..secret.."))
+        assertEquals("Éxitos ñ 日本", SavedSongs.cleanFolder(" Éxitos ñ 日本 "))
+        assertEquals("", SavedSongs.cleanFolder("???"))
+    }
+
+    @Test
     fun `recognises songs by type or by name`() {
         assertTrue(MusicLibrary.isAudio("song", "audio/mpeg"))
         assertTrue(MusicLibrary.isAudio("Song.OPUS", "application/octet-stream"))

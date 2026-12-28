@@ -40,8 +40,10 @@ class MusicLibrary(context: Context) {
     @Throws(IOException::class)
     fun contents(folder: Folder): FolderContents = when (folder) {
         HOME -> home()
-        SAVED -> FolderContents(emptyList(), saved.list())
-        else -> chosen(tree ?: throw IOException("No music folder"), folder.id)
+        SAVED -> FolderContents(saved.folders().map { Folder("$SAVED_PREFIX$it", it) }, saved.list())
+        else ->
+            if (folder.id.startsWith(SAVED_PREFIX)) FolderContents(emptyList(), saved.list(folder.id.removePrefix(SAVED_PREFIX)))
+            else chosen(tree ?: throw IOException("No music folder"), folder.id)
     }
 
     private fun home(): FolderContents {
@@ -50,7 +52,7 @@ class MusicLibrary(context: Context) {
         val chosen = if (tree != null && id != null) chosen(tree, id) else FolderContents(emptyList(), emptyList())
         // If the chosen folder already contains Music/MyMusic, listing it again would show songs twice.
         val alreadyInside = tree?.authority == PHONE_STORAGE && id in setOf("primary:", "primary:Music", "primary:Music/${SavedSongs.FOLDER}")
-        if (alreadyInside || saved.list().isEmpty()) return chosen
+        if (alreadyInside || saved.isEmpty()) return chosen
         return chosen.copy(folders = listOf(SAVED) + chosen.folders)
     }
 
@@ -95,6 +97,7 @@ class MusicLibrary(context: Context) {
 
         /** Songs saved by the converter. */
         val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
+        private const val SAVED_PREFIX = "mymusic:saved/"
 
         private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mka")
         private val playlistTypes = setOf("audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls")

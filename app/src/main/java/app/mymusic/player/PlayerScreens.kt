@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,20 +76,23 @@ fun MiniPlayer(state: PlayerState, onOpen: () -> Unit, onPlayPause: () -> Unit, 
 fun NowPlaying(state: PlayerState, viewModel: PlayerViewModel, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Start)) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
             }
-            Cover(state.cover, Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f))
+            // The cover takes the space that's left, so the buttons always fit on small screens.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Cover(state.cover, Modifier.widthIn(max = 360.dp).aspectRatio(1f))
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     state.title,
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 state.artist?.let {

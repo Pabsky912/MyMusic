@@ -1,6 +1,8 @@
 package app.mymusic.converter
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +51,25 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
         uri?.let(viewModel::save)
     }
+    val playlist by viewModel.playlist.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The download runs either way; the answer only decides whether its progress shows as a notification.
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val convertPlaylist = {
+        if (viewModel.convertPlaylist()) {
+            DownloadService.start(context)
+            if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     Column(
         modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.headlineMedium)
+
+        if (playlist.running || playlist.finished || playlist.problem != null) {
+            PlaylistCard(playlist, viewModel::cancelPlaylist, viewModel::dismissPlaylist)
+        }
 
         val song = state.song
         when {
@@ -65,7 +81,7 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
                     viewModel.onNoSaveScreen()
                 }
             }, onDiscard = viewModel::discard)
-            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert)
+            else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert, convertPlaylist.takeUnless { playlist.running })
         }
 
         state.savedName?.let {
@@ -88,7 +104,10 @@ private fun LinkForm(
     onLinkChanged: (String) -> Unit,
     onFormatChanged: (AudioFormat) -> Unit,
     onConvert: () -> Unit,
+    onConvertPlaylist: (() -> Unit)?,
 ) {
+    val hasPlaylist = YouTubeLink.parsePlaylist(state.link) != null
+    val onlyPlaylist = hasPlaylist && YouTubeLink.parse(state.link) == null
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -107,7 +126,7 @@ private fun LinkForm(
             }) { Text(stringResource(R.string.paste)) }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onConvert() }),
+        keyboardActions = KeyboardActions(onGo = { if (!onlyPlaylist) onConvert() else onConvertPlaylist?.invoke() }),
         modifier = Modifier.fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -122,8 +141,48 @@ private fun LinkForm(
             label = { Text(stringResource(R.string.format_m4a)) },
         )
     }
-    Button(onClick = onConvert, enabled = state.link.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.convert))
+    if (!onlyPlaylist) {
+        Button(onClick = onConvert, enabled = state.link.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (hasPlaylist) R.string.convert_song else R.string.convert))
+        }
+    }
+    if (hasPlaylist) {
+        Button(onClick = { onConvertPlaylist?.invoke() }, enabled = onConvertPlaylist != null, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.convert_playlist))
+        }
+    }
+}
+
+@Composable
+private fun PlaylistCard(state: PlaylistState, onCancel: () -> Unit, onDismiss: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(state.title.ifEmpty { stringResource(R.string.playlist) }, style = MaterialTheme.typography.titleMedium)
+            if (state.running) {
+                if (state.total == 0) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.playlist_reading))
+                } else {
+                    LinearProgressIndicator(progress = { state.done.toFloat() / state.total }, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.playlist_progress, state.done, state.total))
+                }
+                Text(stringResource(R.string.playlist_background), style = MaterialTheme.typography.bodySmall)
+            } else if (state.total > 0) {
+                Text(stringResource(R.string.playlist_saved, state.saved + state.skipped, state.total))
+            }
+            if (state.failed.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.playlist_failed, state.failed.joinToString("\n")),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            state.problem?.let {
+                ProblemMessage(it, state.problemDetail)
+                if (state.total > 0) Text(stringResource(R.string.playlist_resume), style = MaterialTheme.typography.bodySmall)
+            }
+            if (state.running) OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+            else TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        }
     }
 }
 
@@ -171,6 +230,8 @@ private fun ProblemMessage(problem: Problem, detail: String?) {
         Problem.BOT_CHECK -> R.string.error_bot_check
         Problem.UNAVAILABLE -> R.string.error_unavailable
         Problem.NO_SAVE_SCREEN -> R.string.error_no_save_screen
+        Problem.NEEDS_ANDROID_10 -> R.string.error_needs_android_10
+        Problem.EMPTY_PLAYLIST -> R.string.error_empty_playlist
         Problem.SAVE -> R.string.error_save
         Problem.UNKNOWN -> R.string.error_unknown
     }

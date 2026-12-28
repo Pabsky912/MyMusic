@@ -12,6 +12,9 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 enum class Step { PREPARING, UPDATING, DOWNLOADING, CONVERTING, SAVING }
 
@@ -19,9 +22,14 @@ enum class Step { PREPARING, UPDATING, DOWNLOADING, CONVERTING, SAVING }
 enum class AudioFormat(val extension: String, val mimeType: String) {
     MP3("mp3", "audio/mpeg"),
     M4A("m4a", "audio/mp4"),
+    ;
+
+    companion object {
+        fun of(file: File) = entries.first { it.extension == file.extension }
+    }
 }
 
-enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, UNKNOWN }
+enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, NEEDS_ANDROID_10, EMPTY_PLAYLIST, UNKNOWN }
 
 class ConversionException(val problem: Problem, val detail: String?) : Exception(detail)
 
@@ -31,55 +39,100 @@ class Converter(private val context: Context) {
     private val workDir = File(context.cacheDir, "converting")
     private val doneDir = File(context.cacheDir, "converted")
 
+    /** Songs convert side by side (read), but yt-dlp is only replaced while none are running (write). */
+    private val engine = ReentrantReadWriteLock()
+    private var prepared = false
+    private var triedFirstUpdate = false
+
     /** A finished song that hasn't been saved yet. It survives Android closing the app. */
     fun pendingSong(): File? = doneDir.listFiles()?.firstOrNull()
 
     fun discard() {
-        workDir.deleteRecursively()
         doneDir.deleteRecursively()
     }
 
     /** Unpacks Python and ffmpeg. Only slow the first time after installing; makes no connections. */
     @Synchronized
     fun prepare() {
+        if (prepared) return
+        // Leftovers from a conversion that was cut off.
+        workDir.deleteRecursively()
         YoutubeDL.init(context)
         FFmpeg.init(context)
+        prepared = true
     }
 
-    /** Keeps yt-dlp current. Run after a conversion; locked so it never swaps yt-dlp while it's in use. */
-    @Synchronized
+    /** Keeps yt-dlp current. Run after a conversion, so nobody waits for it. */
     fun updateIfDue() {
-        if (updater.isDue()) runCatching { updater.update() }
+        if (updater.isDue()) update()
     }
 
-    /** [link] must come from [YouTubeLink.parse]. */
-    @Synchronized
+    private fun update(): Boolean = engine.write { runCatching { updater.update() }.getOrDefault(false) }
+
+    /** Converts one song and keeps it as [pendingSong]. [link] must come from [YouTubeLink.parse]. */
     fun convert(
         link: String,
         format: AudioFormat,
         processId: String,
         isCancelled: () -> Boolean,
         onProgress: (Step, Float?) -> Unit,
-    ): File {
+    ): File = fetch(link, format, processId, isCancelled, onProgress) { song ->
+        discard()
+        doneDir.mkdirs()
+        // Moved only once complete, so a half-finished file is never offered for saving.
+        File(doneDir, song.name).also {
+            if (!song.renameTo(it)) throw ConversionException(Problem.UNKNOWN, "Couldn't keep the finished song")
+        }
+    }
+
+    /** Converts one song and passes it to [use]. The file is deleted afterwards. */
+    fun <T> fetch(
+        link: String,
+        format: AudioFormat,
+        processId: String,
+        isCancelled: () -> Boolean,
+        onProgress: (Step, Float?) -> Unit,
+        use: (File) -> T,
+    ): T {
         onProgress(Step.PREPARING, null)
         prepare()
+        ensureFirstUpdate { onProgress(Step.UPDATING, null) }
+        val dir = File(workDir, processId)
+        try {
+            val song = try {
+                run(link, format, dir, processId, isCancelled, onProgress)
+            } catch (e: ConversionException) {
+                // An outdated yt-dlp is the usual cause of odd failures: update once and retry.
+                if (e.problem != Problem.UNKNOWN || updater.justChecked()) throw e
+                onProgress(Step.UPDATING, null)
+                if (!update()) throw e
+                run(link, format, dir, processId, isCancelled, onProgress)
+            }
+            return use(song)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
-        // The yt-dlp packed in the app is old, so the very first conversion needs an update.
-        var checked = false
-        if (updater.neverUpdated()) {
-            onProgress(Step.UPDATING, null)
-            // Without an update the installed version may still work, so carry on.
-            checked = runCatching { updater.update() }.isSuccess
-        }
-        return try {
-            run(link, format, processId, isCancelled, onProgress)
-        } catch (e: ConversionException) {
-            // An outdated yt-dlp is the usual cause of odd failures: update once and retry.
-            if (e.problem != Problem.UNKNOWN || checked) throw e
-            onProgress(Step.UPDATING, null)
-            if (!runCatching { updater.update() }.getOrDefault(false)) throw e
-            run(link, format, processId, isCancelled, onProgress)
-        }
+    /** [link] must come from [YouTubeLink.parsePlaylist]. */
+    fun playlist(link: String, processId: String): Playlist {
+        prepare()
+        ensureFirstUpdate {}
+        val request = YoutubeDLRequest(link)
+            .addOption("--ignore-config")
+            .addOption("--flat-playlist")
+            .addOption("--dump-single-json")
+            .addOption("--socket-timeout", 20)
+        return Playlist.parse(execute(request, processId, null))
+    }
+
+    /** The yt-dlp packed in the app is old, so it's updated before first use. If that fails, it may still work. */
+    @Synchronized
+    private fun ensureFirstUpdate(onStart: () -> Unit) {
+        if (triedFirstUpdate || !updater.neverUpdated()) return
+        triedFirstUpdate = true
+        onStart()
+        update()
     }
 
     fun cancel(processId: String) {
@@ -95,20 +148,18 @@ class Converter(private val context: Context) {
     /** Puts the song in the app's own library. */
     @RequiresApi(Build.VERSION_CODES.Q)
     @Throws(IOException::class)
-    fun saveToLibrary(song: File): Song {
-        val format = AudioFormat.entries.first { it.extension == song.extension }
-        return SavedSongs(context).save(song, format.mimeType)
-    }
+    fun saveToLibrary(song: File): Song = SavedSongs(context).save(song, AudioFormat.of(song).mimeType)
 
     private fun run(
         link: String,
         format: AudioFormat,
+        dir: File,
         processId: String,
         isCancelled: () -> Boolean,
         onProgress: (Step, Float?) -> Unit,
     ): File {
-        discard()
-        workDir.mkdirs()
+        dir.deleteRecursively()
+        dir.mkdirs()
         if (isCancelled()) throw YoutubeDL.CanceledException()
         onProgress(Step.DOWNLOADING, null)
         val request = YoutubeDLRequest(link)
@@ -127,25 +178,21 @@ class Converter(private val context: Context) {
             .addOption("--windows-filenames")
             .addOption("--no-mtime")
             .addOption("--socket-timeout", 20)
-            .addOption("--output", "${workDir.absolutePath}/%(title).150B.%(ext)s")
-        try {
-            YoutubeDL.execute(request, processId) { percent, _, line ->
-                when {
-                    line.startsWith("[ExtractAudio]") -> onProgress(Step.CONVERTING, null)
-                    line.startsWith("[download]") && percent >= 0 -> onProgress(Step.DOWNLOADING, percent / 100)
-                }
+            .addOption("--output", "${dir.absolutePath}/%(title).150B.%(ext)s")
+        execute(request, processId) { percent, _, line ->
+            when {
+                line.startsWith("[ExtractAudio]") -> onProgress(Step.CONVERTING, null)
+                line.startsWith("[download]") && percent >= 0 -> onProgress(Step.DOWNLOADING, percent / 100)
             }
-        } catch (e: YoutubeDLException) {
-            throw ConversionException(classify(e.message.orEmpty()), errorLine(e.message.orEmpty()))
         }
-        // Moved only once complete, so a half-finished file is never offered for saving.
-        val song = workDir.listFiles { file -> file.extension == format.extension }?.firstOrNull()
+        return dir.listFiles { file -> file.extension == format.extension }?.firstOrNull()
             ?: throw ConversionException(Problem.UNKNOWN, "No ${format.name} was produced")
-        doneDir.mkdirs()
-        val finished = File(doneDir, song.name)
-        if (!song.renameTo(finished)) throw ConversionException(Problem.UNKNOWN, "Couldn't keep the finished song")
-        workDir.deleteRecursively()
-        return finished
+    }
+
+    private fun execute(request: YoutubeDLRequest, processId: String, callback: ((Float, Long, String) -> Unit)?): String = try {
+        engine.read { YoutubeDL.execute(request, processId, callback) }.out
+    } catch (e: YoutubeDLException) {
+        throw ConversionException(classify(e.message.orEmpty()), errorLine(e.message.orEmpty()))
     }
 
     companion object {

@@ -22,6 +22,22 @@ class YouTubeLinkTest {
     }
 
     @Test
+    fun `finds playlists`() {
+        val list = "PLa1F2ddGya_-I9y1nXALrBqrZNdlUE012"
+        val playlist = "https://www.youtube.com/playlist?list=$list"
+        assertEquals(playlist, YouTubeLink.parsePlaylist("https://youtube.com/playlist?list=$list&si=TRACK"))
+        assertEquals(playlist, YouTubeLink.parsePlaylist("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=$list&index=2"))
+        assertNull(YouTubeLink.parse(playlist))
+        assertNull(YouTubeLink.parsePlaylist(clean))
+        assertNull("endless mix", YouTubeLink.parsePlaylist("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ"))
+        assertNull("private list", YouTubeLink.parsePlaylist("https://www.youtube.com/playlist?list=WL"))
+        assertNull(YouTubeLink.parsePlaylist("https://evil.com/playlist?list=$list"))
+        assertEquals("$clean&list=$list", YouTubeLink.clean("https://youtu.be/dQw4w9WgXcQ?list=$list&si=TRACK"))
+        assertEquals(clean, YouTubeLink.clean("https://youtu.be/dQw4w9WgXcQ?si=TRACK"))
+        assertEquals(playlist, YouTubeLink.clean(playlist))
+    }
+
+    @Test
     fun `rejects anything that is not a YouTube video`() {
         listOf(
             "",

@@ -1,8 +1,12 @@
 package app.mymusic.library
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +57,7 @@ fun LibraryScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var noPicker by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(viewModel::choose) }
     val choose = {
         try {
@@ -82,6 +88,7 @@ fun LibraryScreen(
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
                         OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
+                        TextButton(onClick = { viewModel.collect { sendTo(context, it) } }) { Text(stringResource(R.string.send_to)) }
                     }
                 }
                 items(contents.folders, key = { it.id }) { folder ->
@@ -95,6 +102,24 @@ fun LibraryScreen(
             }
         }
     }
+}
+
+/** Android can't pass much more than this between apps in one go. */
+private const val MAX_SENT = 500
+
+/** Hands the songs to another app's own upload or share screen, such as OneDrive's. */
+private fun sendTo(context: Context, songs: List<Song>) {
+    if (songs.size > MAX_SENT) {
+        Toast.makeText(context, context.getString(R.string.send_too_many, MAX_SENT), Toast.LENGTH_LONG).show()
+        return
+    }
+    val uris = ArrayList(songs.map { it.uri })
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+        .setType("audio/*")
+        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    context.startActivity(Intent.createChooser(send, null))
 }
 
 @Composable

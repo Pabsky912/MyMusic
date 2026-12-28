@@ -11,8 +11,8 @@ android {
         applicationId = "app.mymusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         ndk {
             // Phones are ARM. Build with -Pemulator for an x86_64 emulator.
             abiFilters += if (project.hasProperty("emulator")) listOf("x86_64")
@@ -51,9 +51,9 @@ dependencies {
 
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
+    implementation(libs.jackson.databind)
     constraints {
         // youtubedl-android asks for 2017-2020 releases of these; use current, patched ones.
-        implementation(libs.jackson.databind)
         implementation(libs.jackson.core)
         implementation(libs.jackson.annotations)
         implementation(libs.commons.io)

@@ -26,6 +26,10 @@ class EngineUpdater(context: Context) {
     fun isDue(now: Long = System.currentTimeMillis()): Boolean =
         now - prefs.getLong(LAST_CHECK, 0) !in 0..CHECK_INTERVAL
 
+    /** Avoids asking GitHub again for every failing song in a playlist. */
+    fun justChecked(now: Long = System.currentTimeMillis()): Boolean =
+        now - prefs.getLong(LAST_CHECK, 0) in 0..TimeUnit.MINUTES.toMillis(30)
+
     fun neverUpdated(): Boolean = !prefs.contains(LAST_CHECK)
 
     /** Returns true if a different version was installed. */

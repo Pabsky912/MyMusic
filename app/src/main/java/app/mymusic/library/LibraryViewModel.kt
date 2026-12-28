@@ -45,13 +45,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() = load(_state.value.path.dropLast(1))
 
-    /** Collects every song in the open folder and below, then hands them to [play]. */
-    fun collect(play: (List<Song>) -> Unit) {
+    /** Collects every song in the open folder and below, then hands them to [use]. */
+    fun collect(use: (List<Song>) -> Unit) {
         val folder = _state.value.path.last()
         viewModelScope.launch {
             try {
                 val songs = withContext(Dispatchers.IO) { library.songsUnder(folder) }
-                if (songs.isNotEmpty()) play(songs)
+                if (songs.isNotEmpty()) use(songs)
             } catch (_: IOException) {
                 _state.update { it.copy(failed = true) }
             }

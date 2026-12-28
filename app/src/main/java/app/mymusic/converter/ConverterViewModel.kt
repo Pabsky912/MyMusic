@@ -32,10 +32,14 @@ data class ConverterState(
     val busy get() = step != null
 }
 
-class ConverterViewModel(app: Application) : AndroidViewModel(app) {
-    private val converter = (app as MyMusicApp).converter
+class ConverterViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as MyMusicApp
+    private val converter = app.converter
     private val _state = MutableStateFlow(ConverterState(song = converter.pendingSong()))
     val state = _state.asStateFlow()
+
+    private val playlists = app.playlists
+    val playlist = playlists.state
 
     @Volatile private var currentJob: String? = null
 
@@ -51,7 +55,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A link shared from another app is filled in, never started: you decide when to convert. */
     fun onLinkShared(text: String) {
-        if (!_state.value.busy) onLinkChanged(YouTubeLink.parse(text) ?: text.take(500))
+        if (!_state.value.busy) onLinkChanged(YouTubeLink.clean(text) ?: text.take(500))
     }
 
     fun convert() {
@@ -72,7 +76,7 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val cancelled = currentJob != job
-            if (cancelled) converter.discard()
+            if (cancelled && result.isSuccess) converter.discard()
             _state.update { old ->
                 val error = result.exceptionOrNull()
                 when {
@@ -85,6 +89,20 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (result.isSuccess) converter.updateIfDue()
         }
+    }
+
+    /** Returns false if the link isn't a playlist. */
+    fun convertPlaylist(): Boolean {
+        val link = YouTubeLink.parsePlaylist(_state.value.link) ?: return false
+        playlists.start(link, _state.value.format)
+        _state.update { ConverterState(format = it.format) }
+        return true
+    }
+
+    fun cancelPlaylist() = playlists.cancel()
+
+    fun dismissPlaylist() {
+        playlists.dismiss()
     }
 
     fun cancel() {
