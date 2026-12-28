@@ -102,6 +102,9 @@ class ConverterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Android's Files app is missing or switched off. */
+    fun onNoSaveScreen() = _state.update { it.copy(problem = Problem.NO_SAVE_SCREEN, problemDetail = null) }
+
     fun discard() {
         converter.discard()
         _state.update { ConverterState(format = it.format) }

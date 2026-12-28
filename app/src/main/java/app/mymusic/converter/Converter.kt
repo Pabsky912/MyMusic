@@ -17,7 +17,7 @@ enum class AudioFormat(val extension: String, val mimeType: String) {
     M4A("m4a", "audio/mp4"),
 }
 
-enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, UNKNOWN }
+enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, UNKNOWN }
 
 class ConversionException(val problem: Problem, val detail: String?) : Exception(detail)
 

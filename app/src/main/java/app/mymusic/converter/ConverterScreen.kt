@@ -1,5 +1,6 @@
 package app.mymusic.converter
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +58,13 @@ fun ConverterScreen(viewModel: ConverterViewModel) {
             val song = state.song
             when {
                 state.busy -> Working(state, viewModel::cancel)
-                song != null -> Ready(song, onSave = { picker.launch(song.name) }, onDiscard = viewModel::discard)
+                song != null -> Ready(song, onSave = {
+                    try {
+                        picker.launch(song.name)
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onNoSaveScreen()
+                    }
+                }, onDiscard = viewModel::discard)
                 else -> LinkForm(state, viewModel::onLinkChanged, viewModel::onFormatChanged, viewModel::convert)
             }
 
@@ -160,6 +167,7 @@ private fun ProblemMessage(problem: Problem, detail: String?) {
         Problem.NETWORK -> R.string.error_network
         Problem.BOT_CHECK -> R.string.error_bot_check
         Problem.UNAVAILABLE -> R.string.error_unavailable
+        Problem.NO_SAVE_SCREEN -> R.string.error_no_save_screen
         Problem.SAVE -> R.string.error_save
         Problem.UNKNOWN -> R.string.error_unknown
     }

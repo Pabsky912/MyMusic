@@ -23,5 +23,6 @@
     <string name="error_bot_check">YouTube is asking for a sign-in from this connection. Try again later or on another network.</string>
     <string name="error_unavailable">This video is private, removed or not available in your country.</string>
     <string name="error_save">Couldn’t save there. Your song is still here, so try another folder.</string>
+    <string name="error_no_save_screen">This phone’s Files app is missing or turned off, and MyMusic needs it to save songs.</string>
     <string name="error_unknown">The conversion didn’t work.</string>
 </resources>
