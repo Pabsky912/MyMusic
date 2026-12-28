@@ -54,6 +54,7 @@ dependencies {
         implementation(libs.jackson.core)
         implementation(libs.jackson.annotations)
         implementation(libs.commons.io)
+        implementation(libs.commons.compress)
     }
 
     testImplementation(libs.junit)

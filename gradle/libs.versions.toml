@@ -8,6 +8,7 @@ youtubedl = "0.18.1"
 jackson = "2.22.4"
 jacksonAnnotations = "2.22"
 commonsIo = "2.22.0"
+commonsCompress = "1.28.0"
 junit = "4.13.2"
 
 [libraries]
@@ -23,6 +24,7 @@ jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", ver
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
 commons-io = { module = "commons-io:commons-io", version.ref = "commonsIo" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]
