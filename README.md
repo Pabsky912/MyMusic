@@ -12,7 +12,18 @@ sound and makes an MP3 (or keeps the original M4A, which is faster) with title a
 **Playlists.** Paste a YouTube playlist or album link to convert all of it, three songs at a time, with the screen
 off if you like. Each playlist gets its own folder in `Music/Harmony`, and songs you already have are skipped.
 
-**Send to…** hands every song in a folder to another app's own upload screen, such as OneDrive or Google Drive.
+**Spotify playlists.** Paste a public Spotify playlist link, a list of songs, or open an exported CSV file. Harmony
+reads the names, looks for each song on YouTube and shows you what it found before downloading. This takes longer, and
+some results may not be the exact song. Spotify shows at most the first 100 songs of a playlist; use a list for more.
+
+**Change length.** Press and hold a song in the library to cut its start or end, with optional fades. The shorter song
+is saved as a copy.
+
+**Folders and libraries.** Folders show as square covers made from the songs inside. Tap the pencil to change the name,
+background and stickers, or make a new library from any songs.
+
+**Send to…** hands a song or a whole folder to another app, such as Google Drive. Songs sent to WhatsApp go as files,
+so they keep their names.
 
 **Library and player.** Choose your music folder once, browse the folders inside it, and play a song, a folder
 or everything shuffled. Music keeps playing with the screen off, with lock screen, notification and headphone
@@ -25,20 +36,21 @@ controls. Titles come from file names; artists and covers come from the files.
 3. **YouTube playlists**: done, version 0.3.
 4. **Google Drive and OneDrive**: sign in, browse your sorted folders, and stream songs.
 5. **Offline folders**: download a whole cloud folder into the app.
-6. **Spotify playlists**: read the song names and find each one on YouTube.
-7. **Extras**: your own playlists, search, queue, sleep timer.
+6. **Covers, own libraries, Spotify playlists and trimming**: done, version 0.4.
+7. **Extras**: search, queue, sleep timer.
 
 ## Privacy and safety
 
 - The app asks for internet access and for playing and downloading in the background. Notifications are
   optional. It can't see your contacts, location or accounts.
 - It can only see the songs it saved and the music folder you choose, and can't change your own files.
+- It checks whether WhatsApp, OneDrive and Google Drive are installed, only to offer them in Send to…
 - Songs in `Music/Harmony` stay if you remove the app. Other apps you've allowed to see your music can see them.
 - Other apps can't connect to the player directly; lock screen and Bluetooth controls go through Android.
 - Songs are converted on the phone. There is no Harmony server.
 - Links are rebuilt from the video id, which removes tracking codes.
 - The clipboard is read only when you tap Paste.
-- YouTube and GitHub (for converter updates) can see your internet address, as with any website.
+- YouTube, GitHub (for converter updates) and Spotify (only if you use a Spotify link) can see your internet address, as with any website.
 - Converter updates come from the official [yt-dlp](https://github.com/yt-dlp/yt-dlp) releases over HTTPS
   and are checked against the published checksum.
 

@@ -21,10 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import app.mymusic.converter.ConverterViewModel
 import app.mymusic.library.LibraryViewModel
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.trimmer.TrimViewModel
 
 class MainActivity : ComponentActivity() {
     private val converter: ConverterViewModel by viewModels()
     private val library: LibraryViewModel by viewModels()
+    private val trimmer: TrimViewModel by viewModels()
     private val player: PlayerViewModel by viewModels()
     private var sharedLinks by mutableIntStateOf(0)
 
@@ -32,7 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleShare(intent)
-        setContent { MyMusicTheme { AppScreen(library, player, converter, sharedLinks) } }
+        setContent { MyMusicTheme { AppScreen(library, trimmer, player, converter, sharedLinks) } }
     }
 
     override fun onNewIntent(intent: Intent) {

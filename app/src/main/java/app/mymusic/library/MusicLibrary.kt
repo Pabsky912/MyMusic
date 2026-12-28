@@ -107,7 +107,7 @@ class MusicLibrary(context: Context) {
 
         /** Songs saved by the converter. */
         val SAVED = Folder("mymusic:saved", SavedSongs.FOLDER)
-        private const val SAVED_PREFIX = "mymusic:saved/"
+        const val SAVED_PREFIX = "mymusic:saved/"
 
         private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mka")
         private val playlistTypes = setOf("audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls")

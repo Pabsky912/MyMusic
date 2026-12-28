@@ -29,6 +29,7 @@ import app.mymusic.library.LibraryViewModel
 import app.mymusic.player.MiniPlayer
 import app.mymusic.player.NowPlaying
 import app.mymusic.player.PlayerViewModel
+import app.mymusic.trimmer.TrimViewModel
 import kotlinx.coroutines.delay
 
 private enum class Tab(val label: Int, val icon: Int) {
@@ -38,7 +39,7 @@ private enum class Tab(val label: Int, val icon: Int) {
 
 /** [sharedLinks] goes up each time a link is shared to the app, which opens the converter. */
 @Composable
-fun AppScreen(library: LibraryViewModel, player: PlayerViewModel, converter: ConverterViewModel, sharedLinks: Int) {
+fun AppScreen(library: LibraryViewModel, trimmer: TrimViewModel, player: PlayerViewModel, converter: ConverterViewModel, sharedLinks: Int) {
     var tab by rememberSaveable { mutableStateOf(Tab.LIBRARY) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     val playing by player.state.collectAsStateWithLifecycle()
@@ -88,7 +89,7 @@ fun AppScreen(library: LibraryViewModel, player: PlayerViewModel, converter: Con
     ) { padding ->
         val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (tab) {
-            Tab.LIBRARY -> LibraryScreen(library, playing.songId, player::play, player::shuffle, modifier)
+            Tab.LIBRARY -> LibraryScreen(library, trimmer, playing.songId, player::play, player::shuffle, modifier)
             Tab.CONVERT -> ConverterScreen(converter, onPlay = { player.play(listOf(it), 0) }, modifier)
         }
     }

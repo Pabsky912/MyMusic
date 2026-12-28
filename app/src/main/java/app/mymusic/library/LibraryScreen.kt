@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -57,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
+import app.mymusic.trimmer.TrimScreen
+import app.mymusic.trimmer.TrimViewModel
+import kotlinx.coroutines.delay
 
 /** Opens the picker at the phone's Music folder where Android allows it. */
 private val musicFolder: Uri = DocumentsContract.buildDocumentUri(MusicLibrary.PHONE_STORAGE, "primary:Music")
@@ -64,6 +69,7 @@ private val musicFolder: Uri = DocumentsContract.buildDocumentUri(MusicLibrary.P
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
+    trimmer: TrimViewModel,
     playingId: String?,
     onPlay: (songs: List<Song>, start: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
@@ -86,6 +92,8 @@ fun LibraryScreen(
     val looks by viewModel.looks.all.collectAsStateWithLifecycle()
     val editing by viewModel.editing.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
+    val trimming by trimmer.state.collectAsStateWithLifecycle()
+    val trimmedName by trimmer.savedName.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
 
     editing?.let {
@@ -94,6 +102,10 @@ fun LibraryScreen(
     }
     adding?.let {
         AddSongsScreen(it, onAdd = viewModel::add, onClose = viewModel::stopAdding, modifier)
+        return
+    }
+    trimming?.let {
+        TrimScreen(it, trimmer, onSaved = viewModel::refresh, modifier)
         return
     }
     sending?.let { SendDialog(it, onClose = { viewModel.send(null) }) }
@@ -108,6 +120,13 @@ fun LibraryScreen(
         Header(if (inside) nameOf(folder) else null, state.hasChosenFolder, onBack = viewModel::back, onChoose = choose)
         // Keeps its space when hidden, so the page doesn't jump.
         Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        trimmedName?.let {
+            LaunchedEffect(it) {
+                delay(8_000)
+                trimmer.dismissSaved()
+            }
+            Text(stringResource(R.string.trim_saved, it), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.primary)
+        }
         val contents = state.contents
         when {
             noPicker -> Message(R.string.error_no_folder_picker)
@@ -154,6 +173,7 @@ fun LibraryScreen(
                         viewModel.songInfo,
                         highlighted = song.uri.toString() == playingId,
                         onPlay = { onPlay(contents.songs, index) },
+                        onTrim = { trimmer.open(song, folder) },
                         onSend = { viewModel.send(listOf(song)) },
                         onRemove = if (own) ({ viewModel.removeFromOwn(folder, song) }) else null,
                     )
@@ -274,13 +294,16 @@ private fun SongRow(
     reader: SongInfoReader,
     highlighted: Boolean,
     onPlay: () -> Unit,
+    onTrim: () -> Unit,
     onSend: () -> Unit,
     onRemove: (() -> Unit)?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val info by produceState(reader.remembered(song), song) { value = reader.read(song) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .combinedClickable(onLongClickLabel = stringResource(R.string.more), onLongClick = { menuOpen = true }, onClick = onPlay)
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -308,6 +331,10 @@ private fun SongRow(
                 Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
             }
             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, onClick = {
+                    menuOpen = false
+                    onTrim()
+                })
                 DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
                     menuOpen = false
                     onSend()
