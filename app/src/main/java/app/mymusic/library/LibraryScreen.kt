@@ -1,26 +1,36 @@
 package app.mymusic.library
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,12 +41,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +71,6 @@ fun LibraryScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var noPicker by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(viewModel::choose) }
     val choose = {
         try {
@@ -70,98 +83,285 @@ fun LibraryScreen(
         viewModel.refresh()
         onPauseOrDispose { }
     }
+    val looks by viewModel.looks.all.collectAsStateWithLifecycle()
+    val editing by viewModel.editing.collectAsStateWithLifecycle()
+    val adding by viewModel.adding.collectAsStateWithLifecycle()
+    val sending by viewModel.sending.collectAsStateWithLifecycle()
+
+    editing?.let {
+        LookEditor(it, viewModel, modifier)
+        return
+    }
+    adding?.let {
+        AddSongsScreen(it, onAdd = viewModel::add, onClose = viewModel::stopAdding, modifier)
+        return
+    }
+    sending?.let { SendDialog(it, onClose = { viewModel.send(null) }) }
     BackHandler(enabled = state.path.size > 1, onBack = viewModel::back)
 
+    val folder = state.path.last()
+    val inside = state.path.size > 1
+    val own = OwnLibraries.isOwn(folder.id)
+    fun nameOf(folder: Folder) = looks[folder.id]?.name ?: folder.name
+
     Column(modifier.fillMaxSize()) {
-        Header(state, onBack = viewModel::back, onChoose = choose)
-        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Header(if (inside) nameOf(folder) else null, state.hasChosenFolder, onBack = viewModel::back, onChoose = choose)
+        // Keeps its space when hidden, so the page doesn't jump.
+        Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
         val contents = state.contents
         when {
             noPicker -> Message(R.string.error_no_folder_picker)
             state.failed -> Message(R.string.error_folder, R.string.choose_folder, choose)
             contents == null -> Unit
-            contents.folders.isEmpty() && contents.songs.isEmpty() ->
-                if (state.hasChosenFolder) Message(R.string.folder_empty)
-                else Message(R.string.library_welcome, R.string.choose_folder, choose)
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                item {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
-                        OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
-                        TextButton(onClick = { viewModel.collect { sendTo(context, it) } }) { Text(stringResource(R.string.send_to)) }
+            else -> LazyVerticalGrid(
+                GridCells.Fixed(2),
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val empty = contents.folders.isEmpty() && contents.songs.isEmpty()
+                if (inside) {
+                    wide("top") {
+                        FolderTop(folder, contents, looks[folder.id], viewModel, onEdit = { viewModel.edit(folder) }) {
+                            if (own) OutlinedButton(onClick = { viewModel.startAdding(folder) }) { Text(stringResource(R.string.add_songs)) }
+                        }
                     }
                 }
-                items(contents.folders, key = { it.id }) { folder ->
-                    Line(R.drawable.ic_folder, folder.name, highlighted = false) { viewModel.open(folder) }
-                }
-                itemsIndexed(contents.songs, key = { _, song -> song.uri.toString() }) { index, song ->
-                    Line(R.drawable.ic_music, song.title, highlighted = song.uri.toString() == playingId) {
-                        onPlay(contents.songs, index)
+                if (empty) {
+                    wide("empty") {
+                        when {
+                            own -> Message(R.string.library_empty)
+                            state.hasChosenFolder || inside -> Message(R.string.folder_empty)
+                            else -> Message(R.string.library_welcome, R.string.choose_folder, choose)
+                        }
                     }
+                } else {
+                    wide("buttons") {
+                        Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = { viewModel.collect { onPlay(it, 0) } }) { Text(stringResource(R.string.play_all)) }
+                            OutlinedButton(onClick = { viewModel.collect(onShuffle) }) { Text(stringResource(R.string.shuffle)) }
+                            TextButton(onClick = { viewModel.collect { viewModel.send(it) } }) { Text(stringResource(R.string.send_to)) }
+                        }
+                    }
+                }
+                items(contents.folders, key = { it.id }) {
+                    FolderTile(it, nameOf(it), looks[it.id], viewModel, onOpen = { viewModel.open(it) }, onEdit = { viewModel.edit(it) })
+                }
+                if (!inside) item(key = "new") { NewTile(viewModel::newLibrary) }
+                itemsIndexed(contents.songs, key = { _, song -> song.uri.toString() }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, song ->
+                    SongRow(
+                        song,
+                        viewModel.songInfo,
+                        highlighted = song.uri.toString() == playingId,
+                        onPlay = { onPlay(contents.songs, index) },
+                        onSend = { viewModel.send(listOf(song)) },
+                        onRemove = if (own) ({ viewModel.removeFromOwn(folder, song) }) else null,
+                    )
                 }
             }
         }
     }
 }
 
-/** Android can't pass much more than this between apps in one go. */
-private const val MAX_SENT = 500
-
-/** Hands the songs to another app's own upload or share screen, such as OneDrive's. */
-private fun sendTo(context: Context, songs: List<Song>) {
-    if (songs.size > MAX_SENT) {
-        Toast.makeText(context, context.getString(R.string.send_too_many, MAX_SENT), Toast.LENGTH_LONG).show()
-        return
-    }
-    val uris = ArrayList(songs.map { it.uri })
-    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
-        .setType("audio/*")
-        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    context.startActivity(Intent.createChooser(send, null))
-}
+private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) =
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
-private fun Header(state: LibraryState, onBack: () -> Unit, onChoose: () -> Unit) {
+private fun Header(title: String?, hasChosenFolder: Boolean, onBack: () -> Unit, onChoose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val inside = state.path.size > 1
-        if (inside) {
+        if (title != null) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
         }
         Text(
-            if (inside) state.path.last().name else stringResource(R.string.library),
+            title ?: stringResource(R.string.library),
             style = MaterialTheme.typography.headlineMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        // With nothing to show, the message below has this button instead.
-        if (!inside && (state.hasChosenFolder || state.contents?.folders?.isNotEmpty() == true)) {
+        if (title == null) {
             TextButton(onClick = onChoose) {
-                Text(stringResource(if (state.hasChosenFolder) R.string.change_folder else R.string.choose_folder))
+                Text(stringResource(if (hasChosenFolder) R.string.change_folder else R.string.choose_folder))
             }
         }
     }
 }
 
 @Composable
-private fun Line(icon: Int, text: String, highlighted: Boolean, onClick: () -> Unit) {
-    val color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+private fun rememberSummary(folder: Folder, viewModel: LibraryViewModel, contents: FolderContents? = null): FolderSummary? {
+    val summary by produceState(viewModel.rememberedSummary(folder), folder.id, contents) { value = viewModel.summary(folder) }
+    return summary
+}
+
+@Composable
+private fun sizeOf(summary: FolderSummary?): String = when {
+    summary == null -> ""
+    summary.songs == 0 && summary.folders > 0 -> pluralStringResource(R.plurals.folders, summary.folders, summary.folders)
+    else -> pluralStringResource(R.plurals.songs, summary.songs, summary.songs)
+}
+
+@Composable
+private fun FolderTile(folder: Folder, name: String, look: FolderLook?, viewModel: LibraryViewModel, onOpen: () -> Unit, onEdit: () -> Unit) {
+    val summary = rememberSummary(folder, viewModel)
+    Column(Modifier.clip(coverShape).clickable(onClick = onOpen).padding(bottom = 16.dp)) {
+        Box {
+            FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.fillMaxWidth())
+            EditButton(name, onEdit, Modifier.align(Alignment.BottomEnd))
+        }
+        Text(
+            name,
+            Modifier.padding(top = 8.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(sizeOf(summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Small to look at, but with a full-size area to tap. */
+@Composable
+private fun EditButton(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick, modifier) {
+        Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_edit), "${stringResource(R.string.edit_look)}: $name", Modifier.size(16.dp), tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun NewTile(onClick: () -> Unit) {
+    Column(Modifier.clip(coverShape).clickable(onClick = onClick).padding(bottom = 16.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, MaterialTheme.colorScheme.outlineVariant, coverShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_add), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Text(stringResource(R.string.new_library), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun FolderTop(
+    folder: Folder,
+    contents: FolderContents,
+    look: FolderLook?,
+    viewModel: LibraryViewModel,
+    onEdit: () -> Unit,
+    action: @Composable () -> Unit,
+) {
+    val summary = rememberSummary(folder, viewModel, contents)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.padding(top = 4.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = if (highlighted) color else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+        Box {
+            FolderCover(look ?: FolderLook(), summary?.covers.orEmpty(), viewModel.looks, Modifier.size(144.dp))
+            EditButton(look?.name ?: folder.name, onEdit, Modifier.align(Alignment.BottomEnd))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(sizeOf(summary), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action()
+        }
+    }
+}
+
+@Composable
+private fun SongRow(
+    song: Song,
+    reader: SongInfoReader,
+    highlighted: Boolean,
+    onPlay: () -> Unit,
+    onSend: () -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val info by produceState(reader.remembered(song), song) { value = reader.read(song) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SongCover(info?.cover, Modifier.size(52.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                song.title,
+                color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            info?.artist?.let {
+                Text(
+                    it,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(R.drawable.ic_more), "${stringResource(R.string.more)}: ${song.title}")
+            }
+            DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.send_to)) }, onClick = {
+                    menuOpen = false
+                    onSend()
+                })
+                if (onRemove != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_library)) }, onClick = {
+                        menuOpen = false
+                        onRemove()
+                    })
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun Message(text: Int, action: Int? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
         if (action != null) Button(onClick = onAction) { Text(stringResource(action)) }
+    }
+}
+
+@Composable
+private fun SendDialog(songs: List<Song>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val tooMany = songs.size > SendSongs.MOST
+    var failed by remember { mutableStateOf(false) }
+    val targets = remember(songs) { if (tooMany) emptyList() else SendSongs.targets(context, songs) }
+    fun send(target: SendTarget?) {
+        if (SendSongs.send(context, songs, target)) onClose() else failed = true
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.send_to)) },
+        text = {
+            Column {
+                if (tooMany) {
+                    Text(stringResource(R.string.send_too_many, SendSongs.MOST))
+                } else {
+                    targets.forEach { SendLine(it.label, if (it.asFiles) stringResource(R.string.send_as_files) else null) { send(it) } }
+                    SendLine(stringResource(R.string.send_other), null) { send(null) }
+                }
+                if (failed) Text(stringResource(R.string.send_failed), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
+}
+
+@Composable
+private fun SendLine(label: String, note: String?, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp)) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

@@ -3,10 +3,12 @@ package app.mymusic.converter
 import android.app.Application
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusic.MyMusicApp
+import app.mymusic.finder.SpotifyLink
 import app.mymusic.library.Song
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +43,10 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
     private val playlists = app.playlists
     val playlist = playlists.state
 
+    val finder = app.finder
+    private val _spotifyText = MutableStateFlow("")
+    val spotifyText = _spotifyText.asStateFlow()
+
     @Volatile private var currentJob: String? = null
 
     init {
@@ -55,7 +61,9 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** A link shared from another app is filled in, never started: you decide when to convert. */
     fun onLinkShared(text: String) {
-        if (!_state.value.busy) onLinkChanged(YouTubeLink.clean(text) ?: text.take(500))
+        val spotify = SpotifyLink.findAll(text)
+        if (spotify.isNotEmpty()) onSpotifyChanged(spotify.joinToString("\n") { "https://open.spotify.com/${it.type.name.lowercase()}/${it.id}" })
+        else if (!_state.value.busy) onLinkChanged(YouTubeLink.clean(text) ?: text.take(500))
     }
 
     fun convert() {
@@ -99,6 +107,34 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
         return true
     }
 
+    fun onSpotifyChanged(text: String) {
+        _spotifyText.value = text.take(MOST_TEXT)
+        finder.clear()
+    }
+
+    fun findSongs() = finder.start(_spotifyText.value)
+
+    /** A playlist exported as a CSV or text file. */
+    fun openList(file: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = runCatching {
+                app.contentResolver.openInputStream(file)?.use { it.bufferedReader().readText().take(MOST_TEXT) }
+            }.getOrNull().orEmpty()
+            val name = runCatching {
+                app.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+            }.getOrNull().orEmpty()
+            finder.start(text, name.substringBeforeLast('.').replace('_', ' '))
+        }
+    }
+
+    fun downloadFound() {
+        playlists.start(finder.chosen(), _state.value.format)
+        finder.clear()
+        _spotifyText.value = ""
+    }
+
     fun cancelPlaylist() = playlists.cancel()
 
     fun dismissPlaylist() {
@@ -139,6 +175,11 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
     fun discard() {
         converter.discard()
         _state.update { ConverterState(format = it.format) }
+    }
+
+    private companion object {
+        /** Plenty for a thousand songs with every detail Spotify exports. */
+        const val MOST_TEXT = 2_000_000
     }
 
     override fun onCleared() {

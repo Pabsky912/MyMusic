@@ -6,7 +6,11 @@ import android.os.Build
 import android.os.Process
 import androidx.annotation.RequiresApi
 import app.mymusic.library.SavedSongs
+import app.mymusic.finder.Candidate
+import app.mymusic.finder.Track
 import app.mymusic.library.Song
+import com.fasterxml.jackson.core.JacksonException
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -30,7 +34,7 @@ enum class AudioFormat(val extension: String, val mimeType: String) {
     }
 }
 
-enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, NEEDS_ANDROID_10, EMPTY_PLAYLIST, UNKNOWN }
+enum class Problem { BAD_LINK, NETWORK, BOT_CHECK, UNAVAILABLE, SAVE, NO_SAVE_SCREEN, NEEDS_ANDROID_10, EMPTY_PLAYLIST, SPOTIFY_UNREADABLE, UNKNOWN }
 
 class ConversionException(val problem: Problem, val detail: String?) : Exception(detail)
 
@@ -93,6 +97,7 @@ class Converter(private val context: Context) {
         processId: String,
         isCancelled: () -> Boolean,
         onProgress: (Step, Float?) -> Unit,
+        track: Track? = null,
         use: (File) -> T,
     ): T {
         onProgress(Step.PREPARING, null)
@@ -101,13 +106,13 @@ class Converter(private val context: Context) {
         val dir = File(workDir, processId)
         try {
             val song = try {
-                run(link, format, dir, processId, isCancelled, onProgress)
+                run(link, format, dir, processId, isCancelled, onProgress, track)
             } catch (e: ConversionException) {
                 // An outdated yt-dlp is the usual cause of odd failures: update once and retry.
                 if (e.problem != Problem.UNKNOWN || updater.justChecked()) throw e
                 onProgress(Step.UPDATING, null)
                 if (!update()) throw e
-                run(link, format, dir, processId, isCancelled, onProgress)
+                run(link, format, dir, processId, isCancelled, onProgress, track)
             }
             return use(song)
         } finally {
@@ -125,6 +130,18 @@ class Converter(private val context: Context) {
             .addOption("--dump-single-json")
             .addOption("--socket-timeout", 20)
         return Playlist.parse(execute(request, processId, null))
+    }
+
+    /** Looks each of [searches] up on YouTube. The result has the same size and order. */
+    fun search(searches: List<String>, processId: String): List<List<Candidate>> {
+        prepare()
+        ensureFirstUpdate {}
+        val request = YoutubeDLRequest(searches.map { "ytsearch$RESULTS:$it" })
+            .addOption("--ignore-config")
+            .addOption("--flat-playlist")
+            .addOption("--dump-single-json")
+            .addOption("--socket-timeout", 20)
+        return parseSearches(execute(request, processId, null), searches.size)
     }
 
     /** The yt-dlp packed in the app is old, so it's updated before first use. If that fails, it may still work. */
@@ -165,6 +182,7 @@ class Converter(private val context: Context) {
         processId: String,
         isCancelled: () -> Boolean,
         onProgress: (Step, Float?) -> Unit,
+        track: Track?,
     ): File {
         dir.deleteRecursively()
         dir.mkdirs()
@@ -186,7 +204,8 @@ class Converter(private val context: Context) {
             .addOption("--windows-filenames")
             .addOption("--no-mtime")
             .addOption("--socket-timeout", 20)
-            .addOption("--output", "${dir.absolutePath}/%(title).150B.%(ext)s")
+            .addOption("--output", "${dir.absolutePath}/${track?.let(::fileNameFor) ?: "%(title).150B"}.%(ext)s")
+            .apply { if (track != null) addOption("--postprocessor-args", "Metadata+ffmpeg_o:${tagsFor(track)}") }
         execute(request, processId) { percent, _, line ->
             when {
                 line.startsWith("[ExtractAudio]") -> onProgress(Step.CONVERTING, null)
@@ -205,6 +224,38 @@ class Converter(private val context: Context) {
 
     companion object {
         private const val SIGSTOP = 19
+        private const val RESULTS = 5
+
+        /** One line of JSON for each search. */
+        internal fun parseSearches(output: String, searches: Int): List<List<Candidate>> {
+            val results = output.lineSequence().filter { it.startsWith("{") }.map { line ->
+                val entries = try {
+                    ObjectMapper().readTree(line).path("entries")
+                } catch (_: JacksonException) {
+                    throw ConversionException(Problem.UNKNOWN, "The search results couldn't be read")
+                }
+                entries.mapNotNull {
+                    val id = it.path("id").asText("")
+                    if (!YouTubeLink.isVideoId(id)) null
+                    else Candidate(id, it.path("title").asText(""), it.path("channel").asText(""), it.path("duration").asInt(0).takeIf { s -> s > 0 })
+                }
+            }.toList()
+            if (results.size != searches) throw ConversionException(Problem.UNKNOWN, "The search results are incomplete")
+            return results
+        }
+
+        /** The song's name as a file name, safe on every kind of storage and in yt-dlp's name pattern. */
+        internal fun fileNameFor(track: Track): String {
+            val name = SavedSongs.cleanFolder(track.title).ifEmpty { SavedSongs.cleanFolder(track.artist) }.ifEmpty { "Song" }
+            return name.replace("%", "%%")
+        }
+
+        /** Written after YouTube's own title and artist, so these win. Quoted the way yt-dlp splits arguments. */
+        internal fun tagsFor(track: Track): String {
+            fun quote(text: String) = "'" + text.replace(Regex("""\p{Cntrl}+"""), " ").replace("'", "'\"'\"'") + "'"
+            val tags = listOf("title=${track.title}") + listOfNotNull(track.artist.ifEmpty { null }?.let { "artist=$it" })
+            return tags.joinToString(" ") { "-metadata ${quote(it)}" }
+        }
 
         internal fun classify(output: String): Problem {
             fun has(vararg phrases: String) = phrases.any { output.contains(it, ignoreCase = true) }

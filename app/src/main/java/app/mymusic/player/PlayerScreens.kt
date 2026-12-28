@@ -1,6 +1,5 @@
 package app.mymusic.player
 
-import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import app.mymusic.R
+import app.mymusic.library.decodeSmall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -183,7 +183,7 @@ private fun ModeIcon(icon: Int, label: Int, on: Boolean) = Icon(
 @Composable
 private fun Cover(data: ByteArray?, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, data) {
-        value = withContext(Dispatchers.Default) { data?.let(::decodeCover) }
+        value = withContext(Dispatchers.Default) { data?.let { decodeSmall(it, 800)?.asImageBitmap() } }
     }
     Box(
         modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -196,15 +196,4 @@ private fun Cover(data: ByteArray?, modifier: Modifier) {
             Icon(painterResource(R.drawable.ic_music), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-}
-
-/** Shrinks oversized covers while decoding, so a huge picture can't use up the phone's memory. */
-private fun decodeCover(data: ByteArray): ImageBitmap? {
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(data, 0, data.size, options)
-    var sample = 1
-    while (maxOf(options.outWidth, options.outHeight) / sample > 1600) sample *= 2
-    options.inJustDecodeBounds = false
-    options.inSampleSize = sample
-    return BitmapFactory.decodeByteArray(data, 0, data.size, options)?.asImageBitmap()
 }

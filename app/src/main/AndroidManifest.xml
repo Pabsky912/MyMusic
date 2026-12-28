@@ -14,6 +14,14 @@
     <!-- The player library asks for this, but playing files on the phone doesn't need it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!-- Lets Send to… check whether these apps are on the phone. Harmony can't see any others. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.microsoft.skydrive" />
+        <package android:name="com.google.android.apps.docs" />
+    </queries>
+
     <application
         android:name=".MyMusicApp"
         android:allowBackup="false"
@@ -56,5 +64,12 @@
             android:name=".converter.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Not exported: another app can only open the songs you send it. -->
+        <provider
+            android:name=".library.SongFileProvider"
+            android:authorities="app.mymusic.songfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

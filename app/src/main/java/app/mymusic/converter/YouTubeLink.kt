@@ -16,6 +16,8 @@ object YouTubeLink {
 
     fun parse(text: String): String? = find(text, ::idOf)?.let { "https://www.youtube.com/watch?v=$it" }
 
+    fun isVideoId(id: String) = videoId.matches(id)
+
     fun parsePlaylist(text: String): String? = find(text, ::playlistOf)?.let { "https://www.youtube.com/playlist?list=$it" }
 
     /** The link to show for shared text: still names both the song and its playlist if there are both. */

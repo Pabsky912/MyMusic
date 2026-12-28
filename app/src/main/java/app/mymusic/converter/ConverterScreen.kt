@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
 import app.mymusic.library.SavedSongs
+import app.mymusic.finder.FinderState
+import app.mymusic.finder.ReviewScreen
 import app.mymusic.library.Song
 import kotlinx.coroutines.launch
 import java.io.File
@@ -55,11 +58,18 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
     val context = LocalContext.current
     // The download runs either way; the answer only decides whether its progress shows as a notification.
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val convertPlaylist = {
-        if (viewModel.convertPlaylist()) {
-            DownloadService.start(context)
-            if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+    val showProgress = {
+        DownloadService.start(context)
+        if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    val convertPlaylist = { if (viewModel.convertPlaylist()) showProgress() }
+    val finder by viewModel.finder.state.collectAsStateWithLifecycle()
+    if (finder.found.isNotEmpty() && !finder.running) {
+        ReviewScreen(finder, viewModel.finder, canDownload = !playlist.running, onDownload = {
+            viewModel.downloadFound()
+            showProgress()
+        }, modifier)
+        return
     }
     Column(
         modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -89,6 +99,9 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
             state.savedSong?.let { song -> OutlinedButton(onClick = { onPlay(song) }) { Text(stringResource(R.string.play_now)) } }
         }
         state.problem?.let { ProblemMessage(it, state.problemDetail) }
+
+        HorizontalDivider()
+        SpotifySection(viewModel, finder)
 
         Text(
             stringResource(R.string.privacy_note),
@@ -151,6 +164,57 @@ private fun LinkForm(
             Text(stringResource(R.string.convert_playlist))
         }
     }
+}
+
+@Composable
+private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
+    val text by viewModel.spotifyText.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::openList) }
+
+    Text(stringResource(R.string.spotify_title), style = MaterialTheme.typography.headlineSmall)
+    Text(stringResource(R.string.spotify_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    if (state.running) {
+        if (state.total == 0) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.spotify_reading))
+        } else {
+            LinearProgressIndicator(progress = { state.done.toFloat() / state.total }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.spotify_searching, state.done, state.total))
+        }
+        Text(stringResource(R.string.keep_open), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = viewModel.finder::cancel) { Text(stringResource(R.string.cancel)) }
+        return
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = viewModel::onSpotifyChanged,
+        label = { Text(stringResource(R.string.spotify_label)) },
+        supportingText = { Text(stringResource(R.string.spotify_help)) },
+        maxLines = 5,
+        trailingIcon = {
+            TextButton(onClick = {
+                scope.launch {
+                    clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)?.coerceToText(context)?.let { viewModel.onSpotifyChanged(it.toString()) }
+                }
+            }) { Text(stringResource(R.string.paste)) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = viewModel::findSongs, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.spotify_find))
+    }
+    OutlinedButton(onClick = {
+        try {
+            opener.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+        } catch (_: ActivityNotFoundException) {
+            viewModel.onNoSaveScreen()
+        }
+    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.spotify_open)) }
+    state.problem?.let { ProblemMessage(it, state.problemDetail) }
 }
 
 @Composable
@@ -232,6 +296,7 @@ private fun ProblemMessage(problem: Problem, detail: String?) {
         Problem.NO_SAVE_SCREEN -> R.string.error_no_save_screen
         Problem.NEEDS_ANDROID_10 -> R.string.error_needs_android_10
         Problem.EMPTY_PLAYLIST -> R.string.error_empty_playlist
+        Problem.SPOTIFY_UNREADABLE -> R.string.error_spotify
         Problem.SAVE -> R.string.error_save
         Problem.UNKNOWN -> R.string.error_unknown
     }

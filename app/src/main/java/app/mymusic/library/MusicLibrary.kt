@@ -22,6 +22,7 @@ data class FolderContents(val folders: List<Folder>, val songs: List<Song>)
 class MusicLibrary(context: Context) {
     private val resolver = context.contentResolver
     private val saved = SavedSongs(context)
+    val own = OwnLibraries(context)
 
     val hasChosenFolder get() = tree != null
 
@@ -39,14 +40,22 @@ class MusicLibrary(context: Context) {
 
     @Throws(IOException::class)
     fun contents(folder: Folder): FolderContents = when (folder) {
-        HOME -> home()
+        HOME -> onPhone().let { it.copy(folders = own.folders() + it.folders) }
         SAVED -> FolderContents(saved.folders().map { Folder("$SAVED_PREFIX$it", it) }, saved.list())
         else ->
-            if (folder.id.startsWith(SAVED_PREFIX)) FolderContents(emptyList(), saved.list(folder.id.removePrefix(SAVED_PREFIX)))
+            if (OwnLibraries.isOwn(folder.id)) FolderContents(emptyList(), own.songs(folder.id))
+            else if (folder.id.startsWith(SAVED_PREFIX)) FolderContents(emptyList(), saved.list(folder.id.removePrefix(SAVED_PREFIX)))
             else chosen(tree ?: throw IOException("No music folder"), folder.id)
     }
 
-    private fun home(): FolderContents {
+    /** Every song Harmony can see, for picking from. */
+    @Throws(IOException::class)
+    fun allSongs(): List<Song> {
+        val top = onPhone()
+        return top.folders.flatMap(::songsUnder) + top.songs
+    }
+
+    private fun onPhone(): FolderContents {
         val tree = tree
         val id = tree?.let(DocumentsContract::getTreeDocumentId)
         val chosen = if (tree != null && id != null) chosen(tree, id) else FolderContents(emptyList(), emptyList())
@@ -73,7 +82,8 @@ class MusicLibrary(context: Context) {
     @Throws(IOException::class)
     fun songsUnder(folder: Folder): List<Song> {
         val contents = contents(folder)
-        return contents.folders.flatMap(::songsUnder) + contents.songs
+        // Your own libraries repeat songs that are in folders too.
+        return (contents.folders.flatMap(::songsUnder) + contents.songs).distinctBy { it.uri }
     }
 
     private fun <T> query(uri: Uri, read: (id: String, name: String, type: String) -> T): List<T> {

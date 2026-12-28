@@ -27,7 +27,7 @@ class YouTubeSource(context: Context, private val converter: Converter) : Playli
         isCancelled: () -> Boolean,
     ) {
         if (!SavedSongs.SUPPORTED) throw ConversionException(Problem.NEEDS_ANDROID_10, null)
-        converter.fetch(song.link, format, processId, isCancelled, onProgress = { _, _ -> }) { file ->
+        converter.fetch(song.link, format, processId, isCancelled, onProgress = { _, _ -> }, track = song.track) { file ->
             val result = try {
                 library.save(file, format.mimeType, folder)
             } catch (e: IOException) {

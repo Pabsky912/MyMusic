@@ -51,12 +51,17 @@ class PlaylistDownloader(private val source: Source, private val scope: Coroutin
     private var job: Job? = null
     private val processes = ConcurrentHashMap.newKeySet<String>()
 
-    fun start(link: String, format: AudioFormat) {
+    fun start(link: String, format: AudioFormat) = run(format) { process { source.list(link, it) } }
+
+    /** Downloads songs that have already been looked up. */
+    fun start(playlist: Playlist, format: AudioFormat) = run(format) { playlist }
+
+    private fun run(format: AudioFormat, list: () -> Playlist) {
         if (_state.value.running) return
         _state.value = PlaylistState(running = true)
         job = scope.launch(Dispatchers.IO) {
             try {
-                download(link, format)
+                download(list(), format)
             } catch (e: ConversionException) {
                 stopWith(e)
             } catch (_: YoutubeDL.CanceledException) {
@@ -78,8 +83,7 @@ class PlaylistDownloader(private val source: Source, private val scope: Coroutin
 
     fun dismiss() = _state.update { if (it.running) it else PlaylistState() }
 
-    private suspend fun download(link: String, format: AudioFormat) {
-        val playlist = process { source.list(link, it) }
+    private suspend fun download(playlist: Playlist, format: AudioFormat) {
         if (playlist.songs.isEmpty()) throw ConversionException(Problem.EMPTY_PLAYLIST, null)
         val (saved, wanted) = playlist.songs.partition { source.isSaved(it.id) }
         _state.update { it.copy(title = playlist.title, total = playlist.songs.size, skipped = saved.size) }
