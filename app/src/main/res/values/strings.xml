@@ -248,6 +248,7 @@
         <item quantity="one">%1$d song to check</item>
         <item quantity="other">%1$d songs to check</item>
     </plurals>
+    <string name="finder_running">Looking for your songs</string>
     <string name="convert_running">Converting a song</string>
     <string name="convert_ready">Your song is ready to save</string>
     <string name="spotify_find">Find songs on YouTube</string>

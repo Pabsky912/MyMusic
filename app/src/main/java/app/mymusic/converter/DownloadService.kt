@@ -119,7 +119,7 @@ class DownloadService : Service() {
             this, 1, Intent(this, DownloadService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = when (latest) {
-            Kind.SEARCH -> builder(search.name.ifEmpty { getString(R.string.spotify_reading) })
+            Kind.SEARCH -> builder(search.name.ifEmpty { getString(R.string.finder_running) })
                 .setProgress(search.total, search.done, search.total == 0)
                 .setContentText(if (search.total > 0) getString(R.string.spotify_searching, search.done, search.total) else null)
             Kind.SONG -> builder(getString(R.string.convert_running)).setProgress(0, 0, true)
