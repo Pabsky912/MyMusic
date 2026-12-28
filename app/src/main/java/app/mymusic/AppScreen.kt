@@ -2,14 +2,12 @@ package app.mymusic
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -41,12 +38,6 @@ import app.mymusic.songs.SongsScreen
 import app.mymusic.songs.SongsViewModel
 import app.mymusic.trimmer.TrimViewModel
 import kotlinx.coroutines.delay
-
-private enum class Tab(val label: Int, val icon: Int) {
-    LIBRARY(R.string.library, R.drawable.ic_music),
-    SONGS(R.string.songs, R.drawable.ic_songs),
-    CONVERT(R.string.convert, R.drawable.ic_download),
-}
 
 /**
  * [sharedLinks] goes up each time a link is shared to the app, which opens the converter. [cloudReturns] goes up when
@@ -111,33 +102,26 @@ fun AppScreen(
                     Text(
                         stringResource(if (Clouds.isCloudSong(playing.songId)) R.string.error_play_cloud else R.string.error_play, it),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp),
                     )
                 }
                 if (playing.songId != null) {
                     MiniPlayer(playing, player, playing.songId in favourites, library::toggleFavourite, onOpen = { nowPlayingOpen = true })
                 }
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    Tab.entries.forEach {
-                        NavigationBarItem(
-                            selected = tab == it,
-                            onClick = { tab = it },
-                            icon = { Icon(painterResource(it.icon), contentDescription = null) },
-                            label = { Text(stringResource(it.label)) },
-                        )
-                    }
-                }
+                BottomBar(tab, onSelect = { tab = it })
             }
         },
     ) { padding ->
-        val modifier = Modifier.padding(padding).consumeWindowInsets(padding)
+        // The lists go on behind the bar and the small player, and end above them.
+        val barHeight = padding.calculateBottomPadding()
+        val modifier = Modifier.padding(top = padding.calculateTopPadding()).consumeWindowInsets(padding)
         when (tab) {
             Tab.LIBRARY -> LibraryScreen(library, cloud, trimmer, playing, player, addToQueue, onOpenQueue = {
                 nowPlayingOpen = true
                 queueOpen = true
-            }, modifier)
-            Tab.SONGS -> SongsScreen(songs, library, cloud, playing, player, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, modifier)
-            Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, modifier)
+            }, barHeight, modifier)
+            Tab.SONGS -> SongsScreen(songs, library, cloud, playing, player, addToQueue, onOpenLibrary = { tab = Tab.LIBRARY }, barHeight, modifier)
+            Tab.CONVERT -> ConverterScreen(converter, onPlay = { library.playFrom(it, player::play) }, barHeight, modifier)
         }
     }
 

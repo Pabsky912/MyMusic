@@ -53,9 +53,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mymusic.BrightnessButton
 import app.mymusic.R
 import app.mymusic.finder.SongMatcher
 import androidx.compose.material3.OutlinedTextField
@@ -91,6 +93,8 @@ fun LibraryScreen(
     player: PlayerViewModel,
     onQueue: (Song) -> Unit,
     onOpenQueue: () -> Unit,
+    /** How much of the bottom is behind the bar. */
+    barHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -129,28 +133,29 @@ fun LibraryScreen(
     // Signing in may have made an album readable again.
     LaunchedEffect(cloudState == null) { if (cloudState == null) viewModel.refresh() }
 
+    val aboveBar = modifier.padding(bottom = barHeight)
     cloudState?.let {
         CloudScreen(it, clouds, onAdd = { folder ->
             clouds.close()
             viewModel.addAlbum(folder)
-        }, player::play, modifier)
+        }, player::play, aboveBar)
         return
     }
     deleting?.let { DeleteDialog(it, viewModel, player::forget) }
     editing?.let {
-        LookEditor(it, viewModel, modifier)
+        LookEditor(it, viewModel, aboveBar)
         return
     }
     adding?.let {
-        AddSongsScreen(it, onAdd = viewModel::add, onClose = viewModel::stopAdding, modifier)
+        AddSongsScreen(it, onAdd = viewModel::add, onClose = viewModel::stopAdding, aboveBar)
         return
     }
     reordering?.let {
-        ReorderScreen(it, onSave = viewModel::saveOrder, onClose = viewModel::stopReordering, modifier)
+        ReorderScreen(it, onSave = viewModel::saveOrder, onClose = viewModel::stopReordering, aboveBar)
         return
     }
     trimming?.let {
-        TrimScreen(it, trimmer, onSaved = viewModel::refresh, modifier)
+        TrimScreen(it, trimmer, onSaved = viewModel::refresh, aboveBar)
         return
     }
     filing?.let {
@@ -218,7 +223,7 @@ fun LibraryScreen(
                         GridCells.Fixed(2),
                         Modifier.fillMaxSize(),
                         state = list,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barHeight + 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         val empty = contents.folders.isEmpty() && contents.songs.isEmpty()
@@ -341,6 +346,7 @@ private fun Header(title: String?, hasChosenFolder: Boolean, onBack: () -> Unit,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         if (title == null) {
+            BrightnessButton()
             TextButton(onClick = onChoose) {
                 Text(stringResource(if (hasChosenFolder) R.string.change_folder else R.string.choose_folder))
             }

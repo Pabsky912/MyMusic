@@ -61,6 +61,10 @@
     <string name="queue_open">Go to queue</string>
     <string name="artist_open">Go to artist</string>
     <string name="artist_not_known">Harmony doesn’t know who this song is by.</string>
+    <string name="brightness">Light or dark</string>
+    <string name="brightness_phone">Same as phone</string>
+    <string name="brightness_light">Light</string>
+    <string name="brightness_dark">Dark</string>
     <string name="artists">Artists</string>
     <string name="artist_unknown">Unknown artist</string>
     <plurals name="artists">

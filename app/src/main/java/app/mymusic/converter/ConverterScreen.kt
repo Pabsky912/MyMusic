@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,9 +46,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.R
+import app.mymusic.isDark
 import app.mymusic.finder.FinderState
 import app.mymusic.finder.ReviewScreen
 import app.mymusic.library.SavedSongs
@@ -60,7 +61,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
-fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {
+fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, /** How much of the bottom is behind the bar. */ barHeight: Dp, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Android's own save screen: it lists phone folders and any cloud apps that support it,
     // so Harmony needs no storage permission and no access to your drives.
@@ -82,11 +83,11 @@ fun ConverterScreen(viewModel: ConverterViewModel, onPlay: (Song) -> Unit, modif
         ReviewScreen(finder, viewModel.finder, canDownload = !playlist.running, onDownload = {
             viewModel.downloadFound()
             showProgress()
-        }, modifier)
+        }, modifier.padding(bottom = barHeight))
         return
     }
     Column(
-        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = barHeight),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.headlineMedium)
@@ -246,7 +247,7 @@ private fun SpotifySection(viewModel: ConverterViewModel, state: FinderState) {
 private fun SpotifyWarning() {
     var open by rememberSaveable { mutableStateOf(false) }
     // The theme takes its colours from your wallpaper, so it may have no blue.
-    val blue = if (isSystemInDarkTheme()) Color(0xFF90CAF9) else Color(0xFF1565C0)
+    val blue = if (isDark()) Color(0xFF90CAF9) else Color(0xFF1565C0)
     Column(
         Modifier.fillMaxWidth()
             .toggleable(open, role = Role.Switch) { open = it }

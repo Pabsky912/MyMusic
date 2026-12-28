@@ -29,6 +29,7 @@ Kotlin and Jetpack Compose, one module, no dependency injection. `app/src/main/j
 | --- | --- |
 | `HarmonyApp.kt` | Holds what must outlive the screen: `converter`, `playlists`, `finder`, `clouds` |
 | `MainActivity.kt`, `AppScreen.kt` | Receives shared links; the Library, Songs and Convert tabs, mini player, full player |
+| `Appearance.kt`, `BottomBar.kt` | Light or dark; the see-through bar the lists scroll behind |
 | `converter/Converter.kt` | Runs yt-dlp and ffmpeg: one song, a playlist's contents, or searches |
 | `converter/EngineUpdater.kt` | Updates yt-dlp from its GitHub releases, checking the SHA-256 |
 | `converter/YouTubeLink.kt` | Accepts only YouTube links and rebuilds them from their id |
@@ -88,7 +89,7 @@ phone count as owned.
 **Artists.** `Artists` names a song's artist from its tags and title. `mymusic:artists` and the pages in it are worked out from
 `SongIndex`, so they hold no files and can't be deleted.
 
-**Look.** The owner asked for Spotify's layout on white, or dark when the phone is in dark mode, with the phone's accent colours and highlighter yellow for the queue.
+**Look.** The owner asked for Spotify's layout on white, or dark (`Appearance`: the phone's setting unless the owner picks one), with the phone's accent colours and highlighter yellow for the queue.
 
 **Favourites** are an own library with a fixed id, `mymusic:own/favourites`, that can't be deleted.
 

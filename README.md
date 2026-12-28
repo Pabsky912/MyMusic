@@ -35,6 +35,8 @@ Search it, or show only one place or the songs that are on the phone twice. It c
 **Favourites and artists.** Tap the heart next to a song to add it to the Favourites album. The Artists album has a page for each
 artist, worked out from song files and titles; no files are moved.
 
+**Light or dark.** Harmony follows the phone, unless you choose with the button at the top of the Library.
+
 **Playing.** Tap a song to play it and queue the rest of its playlist: on to the end, then round from the top, or shuffled if
 shuffle is on. **Filter** finds a song in a long playlist.
 

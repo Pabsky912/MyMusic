@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 const val USER_AGENT = "Harmony"
 
 class HarmonyApp : Application() {
+    val appearance by lazy { Appearance(this) }
     val converter by lazy { Converter(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val clouds by lazy { Clouds(this) }

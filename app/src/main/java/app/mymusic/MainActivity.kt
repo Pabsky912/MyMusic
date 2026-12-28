@@ -7,9 +7,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -72,10 +73,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** White, or nearly black in the phone's dark mode, with the phone's own accent colours. */
+/** White, or nearly black in dark mode, with the phone's own accent colours. */
 @Composable
 private fun HarmonyTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = isDark()
+    val activity = LocalActivity.current as? ComponentActivity
+    // Dark clock and battery icons on white, and the other way round.
+    LaunchedEffect(dark) {
+        val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+        activity?.enableEdgeToEdge(bars, bars)
+    }
     val context = LocalContext.current
     val colors = when {
         Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)

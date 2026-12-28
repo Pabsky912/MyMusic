@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +63,8 @@ fun SongsScreen(
     onQueue: (Song) -> Unit,
     /** Something in the Library tab needs you, such as signing in. */
     onOpenLibrary: () -> Unit,
+    /** How much of the bottom is behind the bar. */
+    barHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.index.state.collectAsStateWithLifecycle()
@@ -78,7 +82,7 @@ fun SongsScreen(
     val songs = list?.songs.orEmpty()
     val addToQueue = stringResource(R.string.queue_add)
     fun files() = songs.map { it.best.song }
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = barHeight + 8.dp)) {
         item(key = "top") {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
